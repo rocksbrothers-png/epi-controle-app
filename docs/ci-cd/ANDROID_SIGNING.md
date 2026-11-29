@@ -147,3 +147,58 @@ exatamente o ponto do gate.
 próprio workflow não o dispara — o filtro não cobre o arquivo que o define. Para
 validar mudanças neste workflow use **Run workflow** (`workflow_dispatch`) ou
 inclua alguma alteração sob `flutter/` no mesmo PR.
+
+## 9. AAB de CI × AAB oficial de distribuição
+
+São dois artefatos diferentes e não substituem um ao outro:
+
+| | AAB de CI (`flutter.yml` → `Build Android (AAB)`) | AAB oficial (`deploy-android.yml`) |
+|---|---|---|
+| Quando roda | todo push na `main` que toque `flutter/**`, se os quatro `ANDROID_*` existirem | tag `vX.Y.Z` ou **Run workflow** |
+| Versão | a do `pubspec.yaml` (hoje `1.0.0+1`): `versionCode` fixo | `versionName` = tag; `versionCode` = `github.run_number` do `deploy-android.yml` |
+| Destino | artefato do run (30 dias) — prova que o release compila e assina | Google Play (`track`, padrão `internal`) |
+| Pode ir para a Play? | **não**: o `versionCode` repetido é recusado | sim |
+
+Dois cuidados decorrem disso:
+
+- O `versionCode` oficial só cresce enquanto o `deploy-android.yml` mantiver o
+  mesmo histórico de execuções. Renomear ou recriar o workflow reinicia o
+  `run_number`, e a Play recusa `versionCode` menor ou igual a um já publicado.
+- Um AAB assinado com chave **descartável** (validação isolada de build release,
+  sem secrets) é só evidência de compilação. Ele nunca é artefato de distribuição.
+
+## 10. Habilitar o AAB no `epi-controle-app` (SaaS) — procedimento
+
+Situação verificada em 29/11/2026: no `epi-controle` (Corporate) os quatro
+`ANDROID_*` estão configurados e o `Build Android (AAB)` roda na `main`; no
+`epi-controle-app` (SaaS) eles **não** existem, e o job fica `skipped` pelo gate
+da seção 2 — comportamento correto, não falha.
+
+| Produto | `applicationId` | Chave |
+|---|---|---|
+| Corporate | `com.rocksbrothers.epicontrole` | chave própria, já configurada |
+| SaaS | `com.livamobile.epicontrole` | **chave própria, a criar** |
+
+Os `applicationId` são diferentes: cada app tem a sua identidade na Play e a sua
+chave. **Não copie os secrets do Corporate para o SaaS.**
+
+Passos, executados por quem tem a responsabilidade pela publicação do SaaS:
+
+1. **Decidir o modelo de assinatura na Play.** Recomendado: *Play App Signing*.
+   O Google guarda a chave de assinatura do app e o repositório guarda só a
+   **chave de upload**, que pode ser trocada pelo Console se vazar.
+2. **Gerar a chave de upload do SaaS** numa máquina confiável, fora do repositório
+   (comando da seção 5, com alias próprio, por exemplo `upload-saas`). Fazer o
+   backup cifrado do `.jks` e das senhas num cofre da empresa.
+3. **Cadastrar no `epi-controle-app`** os quatro `ANDROID_*` da seção 3 e, só quando
+   for publicar, os `KEYSTORE_*`/`KEY_*`/`GOOGLE_PLAY_JSON_KEY` da seção 4, com os
+   mesmos valores da chave de upload do SaaS.
+4. **Validar** pela seção 6: `Check Android signing secrets` com
+   `✅ Secrets de assinatura presentes`, `Build Android (AAB)` executado, e a
+   impressão digital do certificado (`keytool -printcert`) **diferente** da do
+   Corporate.
+5. **Reverter**, se preciso, pela seção 7: remover os quatro secrets devolve o
+   job a `skipped`.
+
+Nada disso exige mudança de código: `app/build.gradle` já lê `key.properties`
+e o gate já existe.
