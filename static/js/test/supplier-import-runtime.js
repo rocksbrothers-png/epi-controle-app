@@ -308,6 +308,75 @@ function contracts(appMutation) {
   assert(pos('/js/modules/purchases/integrations/supplier-import-loader.js') < pos('/app.js?'));
 }
 
+// Isolamento dinâmico: cada módulo roda num contexto em que toda global da página lança
+// erro ao ser lida. A guarda UBX é estática (regex) e a camada integrations só proíbe
+// document.*/innerHTML; um carregador que lesse window.XLSX direto passaria pela guarda e,
+// como no harness window === contexto, também pela comparação. Aqui não passa.
+// mutation = [arquivo, de, para], aplicada só em memória (usado pelas mutações).
+const PAGE_GLOBALS = ['document', 'window', 'self', 'tr', 'trEpi', 'state', 'refs', 'api', 'fetch', 'XLSX',
+  'EpiI18n', 'escapeHtml', 'esc', 'showToast', 'localStorage', 'sessionStorage', '__EPI_APP_STATE__'];
+
+function poisonedContext() {
+  const reads = [];
+  const ctx = { Object, String, Array, Promise, Error, TypeError, JSON, Number, Symbol };
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  // Definidos depois do createContext para valer como globais do contexto (antes, a leitura vira
+  // ReferenceError sem passar pelo getter e a origem do acesso se perde).
+  for (const name of PAGE_GLOBALS) {
+    vm.runInContext(`Object.defineProperty(globalThis, ${JSON.stringify(name)}, { configurable: true, get() { globalThis.__poisonedRead__(${JSON.stringify(name)}); } });`, ctx);
+  }
+  ctx.__poisonedRead__ = (name) => { reads.push(name); throw new Error(`acesso proibido a ${name}`); };
+  return { ctx, reads };
+}
+
+async function isolation(mutation) {
+  const assert = require('assert');
+  let rules = read(RULES); let loader = read(LOADER);
+  if (mutation) {
+    const [file, from, to] = mutation;
+    const target = file === 'rules' ? rules : loader;
+    if (!target.includes(from)) { throw new Error('mutação sem alvo: ' + from); }
+    if (file === 'rules') { rules = rules.replace(from, to); } else { loader = loader.replace(from, to); }
+  }
+  const { ctx, reads } = poisonedContext();
+  try {
+    await isolatedScenarios(ctx, rules, loader);
+  } catch (error) {
+    if (reads.length) { assert.fail(`módulos leram globais da página: ${reads.join(', ')} (${error.message})`); }
+    throw error;
+  }
+  assert.deepStrictEqual(reads, [], `módulos leram globais da página: ${reads.join(', ')}`);
+  return PAGE_GLOBALS.length;
+}
+
+async function isolatedScenarios(ctx, rules, loader) {
+  const assert = require('assert');
+  vm.runInContext(rules, ctx);
+  vm.runInContext(loader, ctx);
+  let labelCalls = 0;
+  const parse = ctx.__EPI_SUPPLIER_IMPORT_RULES__._parseSuppliersRows;
+  const parsed = parse([{ nome: 'A', cnpj: '1' }, { Nome: 'Rótulo' }, { nome: '' }, {}], () => { labelCalls += 1; return 'Nome'; });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(parsed)), [{ name: 'A', cnpj: '1', email: '' }, { name: 'Rótulo', cnpj: '', email: '' }],
+    'parser isolado deveria funcionar só com o rótulo injetado');
+  assert.strictEqual(labelCalls, 3, 'rótulo injetado deveria ser consultado só nas linhas sem nome/name/Name');
+  // Carregador: dependências da página só pelos parâmetros.
+  const load = ctx.__EPI_SUPPLIER_IMPORT_LOADER__._loadSheetJS;
+  const lib = { read() {} };
+  assert.strictEqual(await load({ win: { XLSX: lib }, doc: null, errorMessage: () => 'x' }), lib, 'atalho com XLSX injetado');
+  const appended = [];
+  const win = {};
+  const doc = { createElement: (tag) => ({ tag }), head: { appendChild: (n) => appended.push(n) } };
+  const ok = load({ win, doc, errorMessage: () => 'falhou' });
+  win.XLSX = lib; appended[0].onload();
+  assert.strictEqual(await ok, lib, 'onload deveria resolver com o XLSX da janela injetada');
+  const bad = load({ win: {}, doc, errorMessage: () => 'mensagem injetada' });
+  appended[1].onerror();
+  await assert.rejects(bad, { message: 'mensagem injetada' });
+  assert.deepStrictEqual(appended.map((n) => [n.tag, n.src]), [['script', 'https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js'],
+    ['script', 'https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js']]);
+}
+
 module.exports = function register({ testAsync, test }) {
   testAsync('UBX Fornecedores F1: importação idêntica à cópia literal nos 5 idiomas', async () => {
     const [observations, results] = await compareAll();
@@ -315,6 +384,11 @@ module.exports = function register({ testAsync, test }) {
     console.log(`    Fornecedores F1: ${observations} observações, ${results} resultados comparados, zero divergências`);
   });
   test('UBX Fornecedores F1: contratos dos módulos, globais e ordem de carga', () => contracts());
+  testAsync('UBX Fornecedores F1: módulos funcionam isolados das globais da página', async () => {
+    const poisoned = await isolation();
+    console.log(`    Fornecedores F1: isolamento dinâmico com ${poisoned} globais da página envenenadas, zero leituras`);
+  });
 };
 module.exports.compareAll = compareAll;
 module.exports.contracts = contracts;
+module.exports.isolation = isolation;
