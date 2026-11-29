@@ -353,7 +353,7 @@ Detalhes em [`UBX_APPJS_AUDITORIA.md` §27](UBX_APPJS_AUDITORIA.md#27-fix--rótu
 - Teste funcional do modal real (35 verificações nos 5 idiomas) e cenário Chromium; contraprova na `main` reprova.
 - 7 traduções em inglês nos catálogos `es-ES`/`fr-FR`/`nb-NO` registradas para uma fatia de I18N (§27.4).
 
-## UBX Fornecedores F1 (2026-11-23): importação de planilha — publicação em rascunho
+## UBX Fornecedores F1 (2026-11-23): importação de planilha — integrada em 2026-11-24
 
 Detalhes em [`UBX_APPJS_AUDITORIA.md` §28](UBX_APPJS_AUDITORIA.md#28-ubx-fornecedores-f1-2026-11-23-importação-de-planilha-de-fornecedores).
 
@@ -364,3 +364,6 @@ Detalhes em [`UBX_APPJS_AUDITORIA.md` §28](UBX_APPJS_AUDITORIA.md#28-ubx-fornec
   `_parseSuppliersRows` removida (sem chamadores); só namespaces congelados publicados.
 - 288 observações / 360 resultados sem divergência contra a cópia literal, 32/32 mutações e Chromium nos 5 idiomas
   contra a referência da `main`. CDN/SRI, CSP, traduções e deploy registrados como pendências (§28.3).
+- Integrada em 2026-11-24 (#1114/#489). A implementação concorrente #1115/#490 foi encerrada sem merge. Blindagem posterior,
+  só de testes e guarda: registro `extracted` no baseline e isolamento dinâmico dos módulos (35/35 mutações).
+  Detalhes em §28.5 da auditoria.

@@ -2067,3 +2067,23 @@ Aplicada de forma independente a partir da `main` do SaaS. A cópia literal (`fi
 foi gerada do `app.js` deste repositório e a referência do Chromium gravada da `main` deste repositório; ambas saíram
 byte a byte iguais às do Corporate. `app.js`, módulos, testes, guarda, baseline e roteiro do Chromium são idênticos aos
 do Corporate; `index.html` (só `asset_version` difere) e dígitos F4/F5B foram gerados aqui.
+
+### 28.5 Integração, reconciliação e blindagem (2026-11-29)
+
+- Integrada em 2026-11-24: Corporate #1114 (`ac403d58`, merge `229608e4`) e SaaS #489 (`62052be`, merge `52f042b`). CI pós-merge
+  verde nas duas `main`.
+- Uma implementação concorrente da mesma fatia (Corporate #1115 / SaaS #490) foi encerrada sem merge: publicava a global nova
+  `_loadSheetJS`, mudava a assinatura de `_parseSuppliersRows` e antecipava o `tr('signature.name')`. Passava, porém, na
+  referência Chromium desta fatia nos 5 idiomas. Duas melhorias dela foram aproveitadas aqui, sem mudar código de produção:
+  - **Registro `extracted`** em `app-js-baseline.json` para `_parseSuppliersRows` e `_loadSheetJS`. A guarda passa a barrar a
+    redeclaração no `app.js`, a ausência da função no módulo e a carga do módulo depois do `/app.js`. Teste de sabotagem em
+    `tests/test_app_js_ubx_boundary.py`, que reprova sem o registro.
+  - **Isolamento dinâmico** (`supplier-import-runtime.js`): os dois módulos rodam num contexto em que 17 globais da página
+    (`document`, `window`, `self`, `tr`, `trEpi`, `state`, `api`, `fetch`, `XLSX`, `EpiI18n`, storage, estado do app…) lançam
+    erro ao serem lidas. Cobre a lacuna da guarda estática: `integrations/` não proíbe `window`, e no harness de caracterização
+    `window` é o próprio contexto. Três mutações novas, que antes sobreviviam (atalho e `onload` lendo `window.XLSX`/`globalThis.XLSX`
+    e rótulo lido do tradutor global), passam a ser detectadas: 35/35.
+- Validação do PostgreSQL feita localmente para esta fatia, num cluster efêmero e isolado, com dados sintéticos e schema criado
+  por `core.bootstrap.init_db`. `tests_postgres/` deu 703/703 nos dois repositórios. Os 803/807 testes de `tests/` que o CI pula
+  por falta de banco foram executados: 759/763 aprovados mais 44/44 de portal docs (com `python-docx`/`xlwt` do CI). O ESLint
+  deu 4/4. Os resultados são idênticos aos da `main` anterior, sem nenhuma falha exclusiva da F1.

@@ -36,6 +36,11 @@ const mutations = [
   ['loader', 'mensagem fixa', 'new Error((errorMessage()))', "new Error('Não foi possível carregar suporte a XLS. Verifique sua conexão.')"],
   ['loader', 'script não anexado', 'doc.head.appendChild(s);', ''],
   ['loader', 'carga única por variável', 'async function _loadSheetJS({ win, doc, errorMessage }) {', 'let cached; async function _loadSheetJS({ win, doc, errorMessage }) { if (cached) return cached; cached = 1;'],
+  // Leitura de global da página (só o isolamento dinâmico detecta: a guarda não proíbe window em
+  // integrations e, no harness, window === contexto)
+  ['loader', 'atalho lê window.XLSX', 'if (win.XLSX) return win.XLSX;', 'if (window.XLSX) return window.XLSX;'],
+  ['loader', 'onload lê window.XLSX', 's.onload = () => resolve(win.XLSX);', 's.onload = () => resolve(globalThis.XLSX);'],
+  ['rules', 'rótulo lido do tradutor global', 'k((resolveNameLabel()))', "k((globalThis.tr('signature.name', 'Nome', {})))"],
   // Injeção no app.js
   ['app', 'janela errada', 'win: window,', 'win: globalThis.parent,'],
   ['app', 'documento omitido', '        doc: document,\n', ''],
@@ -53,7 +58,7 @@ const mutations = [
   for (const [file, label, from, to] of mutations) {
     let divergence = false;
     try {
-      if (file === 'app') { runtime.contracts([from, to]); } else { await runtime.compareAll([file, from, to]); }
+      if (file === 'app') { runtime.contracts([from, to]); } else { await runtime.compareAll([file, from, to]); await runtime.isolation([file, from, to]); }
     } catch (error) {
       if (error.message.startsWith('mutação sem alvo:')) { throw error; }
       assert(error instanceof assert.AssertionError, label + ': erro do harness: ' + error.message);
