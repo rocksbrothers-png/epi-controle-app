@@ -12,3 +12,9 @@ README.md text eol=lf diff
 *.yaml text eol=lf
 *.yml text eol=lf
 *.arb text eol=lf
+
+# SEC-SHEETJS-1: bibliotecas de terceiros versionadas como estão no artefato oficial.
+# Sem normalização de fim de linha (os bytes precisam bater com o SHA-256/SHA-384
+# registrados em PROVENANCE.md e na SRI do carregador) e sem diff textual do minificado.
+static/vendor/**/*.js -text -diff
+static/vendor/**/LICENSE -text
