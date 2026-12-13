@@ -58,3 +58,22 @@ def test_is_no_store_helper():
     assert is_no_store(NO_STORE) is True
     assert is_no_store(IMMUTABLE) is False
     assert is_no_store('') is False
+
+
+# ── immutable: bibliotecas de terceiros com versão na URL (SEC-SHEETJS-1) ─────
+
+def test_versioned_vendor_assets_are_immutable():
+    for p in ('/vendor/sheetjs/0.20.3/xlsx.full.min.js', '/vendor/sheetjs/0.20.3/LICENSE',
+              '/vendor/sheetjs/10.0.12/xlsx.full.min.js'):
+        assert resolve_cache_control(p) == IMMUTABLE, p
+
+
+def test_vendor_without_semver_or_with_traversal_is_not_immutable():
+    # Sem versão X.Y.Z no caminho não há invalidação segura: continua a regra do legado.
+    for p in ('/vendor/sheetjs/xlsx.full.min.js', '/vendor/sheetjs/latest/xlsx.full.min.js',
+              '/vendor/sheetjs/0.20/xlsx.full.min.js', '/vendor/sheetjs/0.20.3/sub/xlsx.full.min.js',
+              '/vendor/sheetjs/0.20.3/../../app.js', '/vendor/sheetjs/0.20.3/..', '/vendor/SheetJS/0.20.3/x.js',
+              '/vendor/sheetjs/0.20.3/', '/js/vendor/sheetjs/0.20.3/xlsx.full.min.js'):
+        assert resolve_cache_control(p) != IMMUTABLE, p
+    assert resolve_cache_control('/vendor/sheetjs/latest/xlsx.full.min.js') == NO_STORE
+    assert resolve_cache_control('/js/modules/purchases/integrations/supplier-import-loader.js') == NO_STORE

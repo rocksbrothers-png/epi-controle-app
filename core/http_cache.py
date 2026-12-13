@@ -11,12 +11,23 @@ Regras:
   version.json, manifest, bootstrap): `no-store` — precisam estar sempre frescos.
 - Demais arquivos sob `/app/` (assets versionados do Flutter): cache longo e
   imutável.
+- Bibliotecas de terceiros versionadas na URL (`/vendor/<lib>/<X.Y.Z>/<arquivo>`,
+  SEC-SHEETJS-1): cache longo e imutável. A versão faz parte do caminho, então
+  uma atualização é sempre uma URL nova (invalidação segura). Qualquer outro
+  caminho sob /vendor/ (sem versão semântica, subpasta, `..`) não casa.
 - `.js`/`.css` do legado (fora de `/app/`, com cache-bust via `?v=`): `no-store`.
 - Qualquer outro caminho: sem header de Cache-Control (comportamento anterior).
 """
 
+import re
+
 NO_STORE = 'no-store, max-age=0, must-revalidate'
 IMMUTABLE = 'public, max-age=31536000, immutable'
+
+# /vendor/<lib>/<X.Y.Z>/<arquivo>: nome da lib e do arquivo sem barra nem `..`.
+VERSIONED_VENDOR_PATH = re.compile(
+    r'^/vendor/[a-z0-9][a-z0-9-]*/\d+\.\d+\.\d+/[A-Za-z0-9][A-Za-z0-9._-]*$'
+)
 
 # Caminhos exatos que nunca devem ser cacheados (shells + arquivos de versão).
 NO_STORE_EXACT_PATHS = frozenset({
@@ -41,6 +52,9 @@ def resolve_cache_control(path):
     # Rotas de cliente do Flutter (ex.: /app/dashboard) são reescritas para
     # /app/index.html antes deste ponto, então só chegam aqui arquivos reais.
     if p.startswith('/app/'):
+        return IMMUTABLE
+    # Bibliotecas de terceiros com versão na URL (SEC-SHEETJS-1) → imutáveis.
+    if VERSIONED_VENDOR_PATH.match(p) and '..' not in p:
         return IMMUTABLE
     # JS/CSS do legado usam cache-bust por querystring → sempre revalidar.
     if p.endswith('.js') or p.endswith('.css'):
