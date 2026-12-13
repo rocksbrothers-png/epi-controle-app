@@ -14,11 +14,21 @@ arquivo real da aba Fornecedores (#compras-suppliers-csv) e com a API sintética
 1. CSV com ';', BOM, linhas vazias, aspas e cabeçalhos em português;
 2. CSV com ',' e cabeçalhos em inglês, valores com espaços e numéricos;
 3. CSV só com cabeçalho (arquivo vazio) e CSV sem coluna de nome (nenhuma linha válida);
-4. XLS/XLSX: o script do CDN do SheetJS é servido por um stub determinístico (a URL e o
-   CDN não mudam; o stub só evita depender da rede), com cabeçalhos alternativos,
-   traduzidos, números e linhas vazias;
+4. XLS (BIFF8) e XLSX REAIS (scripts/browser/fixtures/supplier-import/), lidos pelo SheetJS
+   0.20.3 oficial de verdade, com cabeçalhos alternativos, traduzidos, números, booleano,
+   linhas vazias, marcação e uma segunda planilha que não é lida;
 5. XLS com falha ao carregar o script (mensagem traduzida);
 6. sem arquivo selecionado e erro do servidor no upload.
+
+SEC-SHEETJS-1: nada de stub. Na branch, o arquivo é o de static/vendor/sheetjs/<versão>/,
+servido pelo servidor estático e verificado pelo navegador pela SRI do carregador. Ao gravar a
+referência contra a main anterior (que ainda pede o CDN sem versão), a URL do CDN recebe os
+MESMOS bytes oficiais desse arquivo: a referência e a comparação leem as planilhas com a mesma
+biblioteca, e a única diferença medida é a troca do carregador (origem + integridade).
+
+Cenário `sri-negativo` (só na comparação): com 1 byte do arquivo adulterado, o navegador não
+executa o script, a importação mostra a mensagem traduzida de falha de carga e nada é enviado;
+o controle com o arquivo íntegro importa normalmente.
 
 Registra o corpo enviado a POST /api/authorized-suppliers/upload, o feedback mostrado e
 os scripts do SheetJS injetados, e compara com a referência. Exige nenhum erro de
@@ -47,26 +57,17 @@ ROOT = base.ROOT
 LOCALES = base.LOCALES
 GOLDEN = ROOT / 'static/js/test/fixtures/ubx-supplier-import-browser.json'
 FIXED_NOW = '2026-11-23T12:00:00'
-CDN = 'https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js'
+LEGACY_CDN = 'https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js'
+SHEETJS_DIRS = sorted(p for p in (ROOT / 'static/vendor/sheetjs').iterdir() if p.is_dir())
+assert len(SHEETJS_DIRS) == 1, f'esperada uma única versão vendorizada do SheetJS: {SHEETJS_DIRS}'
+SHEETJS_FILE = SHEETJS_DIRS[0] / 'xlsx.full.min.js'
+SHEETJS_URL = '/' + SHEETJS_FILE.relative_to(ROOT / 'static').as_posix()
+SHEETS = Path(__file__).resolve().parent / 'fixtures' / 'supplier-import'
+XLS_MIME = 'application/vnd.ms-excel'
+XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+LOAD_ERROR_KEY = 'ui.app.nao_foi_possivel_carregar_suporte_a_xls_verifique_sua_conexao_a34fe1'
+LOAD_ERROR_DEFAULT = 'Não foi possível carregar suporte a XLS. Verifique sua conexão.'
 XSS = '<img src=x onerror=window.__xss=(window.__xss||0)+1>'
-# Stub do SheetJS: read() devolve um workbook com uma planilha; sheet_to_json devolve as
-# linhas que o teste deixou em window.__xlsxRows (registra as opções recebidas).
-XLSX_STUB = """window.XLSX = {
-  read: function (buf, opts) { window.__xlsxCalls = (window.__xlsxCalls || []).concat([['read', buf && buf.byteLength, opts && opts.type]]);
-    return { SheetNames: ['Fornecedores', 'Outra'], Sheets: { Fornecedores: { id: 'ws1' }, Outra: { id: 'ws2' } } }; },
-  utils: { sheet_to_json: function (ws, opts) { window.__xlsxCalls = window.__xlsxCalls.concat([['sheet_to_json', ws.id, JSON.stringify(opts)]]);
-    return JSON.parse(JSON.stringify(window.__xlsxRows || [])); } }
-};"""
-XLSX_ROWS = [
-    {'Nome': 'XLS Um', 'CNPJ': 11222333000181, 'Email': 'um@x.test'},
-    {'Name': 'XLS Two', 'cnpj': '', 'contact_email': 'two@x.test'},
-    {'Nombre': 'XLS Tres', 'CNPJ': '', 'Email': ''},
-    {'Navn': 'XLS Fire', 'Nom': 'XLS Quatre'},
-    {'Nome': '', 'CNPJ': 123, 'Email': ''},
-    {'Nome': '   ', 'CNPJ': '', 'Email': ''},
-    {'Nome': 4567, 'CNPJ': 0, 'Email': True},
-    {'Nome': XSS, 'CNPJ': '"1"', 'Email': "o'neil@x.test"},
-]
 CSV_PT = '﻿Nome;CNPJ;Contato\r\n"Fornecedor A";12.345.678/0001-90;a@x.test\r\n\r\n  Fornecedor B ; 98765432000110 ;  b@x.test \r\n;123;sem@nome\r\nSó nome\r\n' + XSS + ';1;x\r\n'
 CSV_EN = 'name,cnpj,email\nSupplier One,1,one@x.test\n   \nSupplier Two,,\n0,0,0\n"Quoted, comma",2,q@x.test\n'
 CSV_EMPTY = 'Nome;CNPJ;Contato\r\n\r\n   \r\n'
@@ -74,15 +75,18 @@ CSV_NO_NAME = 'empresa,documento\nAcme,1\nBeta,2\n'
 SNAPSHOT = """() => ({
   feedback: document.getElementById('compras-suppliers-csv-feedback')?.textContent ?? null,
   scripts: [...document.querySelectorAll('script')].map((s) => s.src).filter((src) => src.includes('xlsx')).length,
-  xlsxCalls: window.__xlsxCalls || null,
+  xlsxVersion: (window.XLSX && window.XLSX.version) || null,
   xss: window.__xss || 0
 })"""
 
 
+# O SheetJS real declara `var XLSX` no escopo global: a propriedade não é configurável e `delete`
+# não a remove. "Descarregar" para forçar nova carga é atribuir undefined (o carregador só pula a
+# carga quando window.XLSX é verdadeiro) — vale igual para a main e para a branch.
 def run_import(f, uploads, name, content, mime):
     page = f.page
     uploads.clear()
-    page.evaluate("() => { const fb = document.getElementById('compras-suppliers-csv-feedback'); if (fb) fb.textContent = ''; window.__xlsxCalls = null; }")
+    page.evaluate("() => { const fb = document.getElementById('compras-suppliers-csv-feedback'); if (fb) fb.textContent = ''; }")
     if name is None:
         page.set_input_files('#compras-suppliers-csv', [])
     else:
@@ -108,14 +112,18 @@ def actions(f):
             return route.fulfill(status=state['upload_status'], json={'error': 'Falha QA no upload.'})
         return route.fulfill(json={'inserted': len(body.get('rows') or []), 'updated': 1})
 
-    def cdn(route):
+    def sheetjs(route):
+        # Falha de rede simulada; senão o arquivo oficial: o servidor estático o entrega na URL
+        # local, e a URL antiga do CDN (só pedida pela main, ao gravar) recebe os mesmos bytes.
         if state['cdn'] == 'fail':
             return route.abort()
-        return route.fulfill(status=200, content_type='application/javascript', body=XLSX_STUB)
+        if route.request.url == LEGACY_CDN:
+            return route.fulfill(status=200, content_type='application/javascript', body=SHEETJS_FILE.read_bytes())
+        return route.continue_()
 
     page.route('**/api/authorized-suppliers/upload', upload)
     page.route('**/api/authorized-suppliers', lambda route: route.fulfill(json={'items': []}))
-    page.route(CDN, cdn)
+    page.route('**/xlsx.full.min.js', sheetjs)
     page.evaluate('async()=>{await loadBootstrap()}')
     steps = []
     steps.append({'label': 'sem arquivo', 'result': run_import(f, uploads, None, None, None)})
@@ -124,21 +132,25 @@ def actions(f):
     steps.append({'label': 'csv vazio', 'result': run_import(f, uploads, 'vazio.csv', CSV_EMPTY, 'text/csv')})
     steps.append({'label': 'csv sem nome', 'result': run_import(f, uploads, 'sem-nome.csv', CSV_NO_NAME, 'text/csv')})
     state['cdn'] = 'fail'
-    page.evaluate('() => { delete window.XLSX; }')
-    steps.append({'label': 'xls sem CDN', 'result': run_import(f, uploads, 'planilha.xls', b'\xd0\xcf\x11\xe0QA', 'application/vnd.ms-excel')})
+    page.evaluate('() => { window.XLSX = undefined; }')
+    steps.append({'label': 'xls sem CDN', 'result': run_import(f, uploads, 'planilha.xls', (SHEETS / 'fornecedores.xls').read_bytes(), XLS_MIME)})
     state['cdn'] = 'ok'
-    page.evaluate('(rows) => { delete window.XLSX; window.__xlsxRows = rows; }', XLSX_ROWS)
-    steps.append({'label': 'xlsx', 'result': run_import(f, uploads, 'planilha.xlsx', b'PK\x03\x04QA', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')})
-    steps.append({'label': 'xls (SheetJS já carregado)', 'result': run_import(f, uploads, 'outra.xls', b'\xd0\xcf\x11\xe0QA2', 'application/vnd.ms-excel')})
+    page.evaluate('() => { window.XLSX = undefined; }')
+    steps.append({'label': 'xlsx', 'result': run_import(f, uploads, 'planilha.xlsx', (SHEETS / 'fornecedores.xlsx').read_bytes(), XLSX_MIME)})
+    steps.append({'label': 'xls (SheetJS já carregado)', 'result': run_import(f, uploads, 'outra.xls', (SHEETS / 'fornecedores.xls').read_bytes(), XLS_MIME)})
     state['upload_status'] = 500
     steps.append({'label': 'upload com erro', 'result': run_import(f, uploads, 'erro.csv', CSV_EN, 'text/csv')})
     state['upload_status'] = 200
     other = 'fr-FR' if f.locale != 'fr-FR' else 'nb-NO'
+    # Documento novo antes da falha de carga: no mesmo documento o Chromium reaproveita o script
+    # já obtido para outro <script> com a mesma URL (sem ir à rede), então a falha simulada não
+    # seria exercida. Na página real, depois que o SheetJS rodou, window.XLSX continua definido.
+    f.open()
+    page.evaluate('async()=>{await loadBootstrap()}')
     page.evaluate('(l)=>EpiI18n.setLang(l,{persist:false})', other)
     page.wait_for_function('(l)=>EpiI18n.lang===l', arg=other)
-    page.evaluate('() => { delete window.XLSX; }')
     state['cdn'] = 'fail'
-    steps.append({'label': f'troca de idioma ({other}) xls sem CDN', 'result': run_import(f, uploads, 'p.xlsx', b'PK', 'application/octet-stream')})
+    steps.append({'label': f'troca de idioma ({other}) xls sem CDN', 'result': run_import(f, uploads, 'p.xlsx', (SHEETS / 'fornecedores.xlsx').read_bytes(), 'application/octet-stream')})
     state['cdn'] = 'ok'
     steps.append({'label': f'troca de idioma ({other}) csv', 'result': run_import(f, uploads, 'f.csv', CSV_PT, 'text/csv')})
     return steps
@@ -147,6 +159,10 @@ def actions(f):
 def run_locale(origin, browser, locale):
     context = browser.new_context(viewport={'width': 1440, 'height': 1000}, service_workers='block', locale=locale)
     page = context.new_page()
+    # Sem cache HTTP do navegador (como o "Disable cache" do DevTools): a URL local do SheetJS é
+    # cacheável (immutable em produção), e a falha de rede simulada depois de uma carga
+    # bem-sucedida precisa que o pedido chegue à rota. Vale igual na gravação e na comparação.
+    context.new_cdp_session(page).send('Network.setCacheDisabled', {'cacheDisabled': True})
     page.clock.set_fixed_time(FIXED_NOW)
     page.set_default_timeout(8000)
     f = commercial.Fixture(page, origin, locale)
@@ -159,6 +175,54 @@ def run_locale(origin, browser, locale):
         return {'steps': steps}
     finally:
         context.close()
+
+
+def run_sri_negative(origin, browser, locale):
+    """Arquivo adulterado (1 byte) é recusado pela SRI; o íntegro importa (controle)."""
+    original = SHEETJS_FILE.read_bytes()
+    tampered = bytearray(original)
+    tampered[len(tampered) // 2] ^= 0x01
+    outcome = {}
+    for label, body in (('adulterado', bytes(tampered)), ('integro', original)):
+        context = browser.new_context(viewport={'width': 1440, 'height': 1000}, service_workers='block', locale=locale)
+        page = context.new_page()
+        page.clock.set_fixed_time(FIXED_NOW)
+        page.set_default_timeout(8000)
+        console = []
+        page.on('console', lambda msg: console.append(msg.text))
+        f = commercial.Fixture(page, origin, locale)
+        try:
+            f.open()
+            uploads = []
+            served = []
+            page.route('**/api/authorized-suppliers/upload', lambda route: (uploads.append(json.loads(route.request.post_data or '{}')),
+                                                                           route.fulfill(json={'inserted': 1, 'updated': 0}))[1])
+            page.route('**/api/authorized-suppliers', lambda route: route.fulfill(json={'items': []}))
+
+            def serving(payload):
+                def serve(route):
+                    served.append(route.request.url)
+                    return route.fulfill(status=200, content_type='application/javascript', body=payload)
+                return serve
+
+            page.route('**' + SHEETJS_URL, serving(body))
+            page.evaluate('async()=>{await loadBootstrap()}')
+            # A mensagem esperada é a que o próprio app produz no idioma ativo (mesma chave e texto padrão).
+            expected = page.evaluate('(k) => tr(k, LOAD_ERROR_DEFAULT, {})'.replace('LOAD_ERROR_DEFAULT', json.dumps(LOAD_ERROR_DEFAULT)), LOAD_ERROR_KEY)
+            snap = run_import(f, [], 'fornecedores.xlsx', (SHEETS / 'fornecedores.xlsx').read_bytes(), XLSX_MIME)
+            integrity = page.evaluate(f"() => [...document.querySelectorAll('script')].filter(s => s.src.endsWith({json.dumps(SHEETJS_URL)})).map(s => s.integrity)")
+            outcome[label] = {'expected': expected, 'feedback': snap['feedback'], 'xlsxVersion': snap['xlsxVersion'], 'uploads': len(uploads),
+                              'served': len(served), 'integrity': integrity,
+                              'sri_console': any('integrity' in line.lower() for line in console)}
+            assert not f.errors, f'page errors: {f.errors}'
+        finally:
+            context.close()
+    bad, good = outcome['adulterado'], outcome['integro']
+    assert bad['served'] == 1 and good['served'] == 1, outcome
+    assert bad['integrity'] and bad['integrity'] == good['integrity'] and bad['integrity'][0].startswith('sha384-'), outcome
+    assert bad['xlsxVersion'] is None and bad['uploads'] == 0 and bad['feedback'] == bad['expected'] and bad['sri_console'], outcome
+    assert good['xlsxVersion'] and good['uploads'] == 1 and good['feedback'] != good['expected'], outcome
+    return outcome
 
 
 def main():
@@ -193,10 +257,14 @@ def main():
                                                  f'atual {json.dumps(now, ensure_ascii=False)[:700]} '
                                                  f'antes {json.dumps(before, ensure_ascii=False)[:700]}')
                 result.update(steps=len(observed['steps']))
+                if not args.record:
+                    result['sri_negative'] = run_sri_negative(origin, browser, locale)
             except Exception as error:  # noqa: BLE001 — registra a falha do cenário e segue
                 result.update(status='failed', error=str(error))
             results.append(result)
             print(f"{locale} equivalence: {result['status']} {result.get('error', '')[:900]}", flush=True)
+            if 'sri_negative' in result:
+                print(f"{locale} sri-negativo: passed {json.dumps(result['sri_negative'], ensure_ascii=False)[:400]}", flush=True)
         browser.close()
     server.shutdown()
     if args.record and all(r['status'] == 'passed' for r in results):

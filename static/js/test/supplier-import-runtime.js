@@ -12,6 +12,13 @@
 // extração não existe). Cada entrada roda nas duas e o resultado (valor, exceção, scripts
 // injetados, mensagens) tem de ser idêntico nos cinco idiomas, com catálogos vazios, idioma
 // não suportado e sem o motor de idioma.
+//
+// SEC-SHEETJS-1: a única diferença DECLARADA entre a cópia literal e o carregador atual é a
+// origem do script: a URL do CDN sem versão vira a URL local versionada e o <script> passa a
+// levar a integridade SHA-384 do arquivo. Ambas são derivadas aqui do próprio arquivo em
+// static/vendor/sheetjs/<versão>/ (não do carregador), então trocar URL, versão ou hash no
+// carregador sem o arquivo acompanhar é divergência.
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -25,6 +32,27 @@ const FIXTURE = 'js/test/fixtures/app-before-ubx-suppliers-f1.js.txt';
 const RULES = 'js/modules/purchases/business/supplier-import-rules.js';
 const LOADER = 'js/modules/purchases/integrations/supplier-import-loader.js';
 const VARIANTS = [...LOCALES, 'xx-XX', 'vazio', null];
+const LEGACY_SHEETJS_URL = 'https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js';
+
+// URL e SRI esperadas, a partir do arquivo de terceiros versionado (uma única versão).
+function vendoredSheetJS() {
+  const dir = path.join(STATIC, 'vendor', 'sheetjs');
+  const versions = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+  if (versions.length !== 1) { throw new Error('esperada uma única versão vendorizada do SheetJS: ' + versions.join(', ')); }
+  const rel = `vendor/sheetjs/${versions[0]}/xlsx.full.min.js`;
+  const sri = 'sha384-' + crypto.createHash('sha384').update(fs.readFileSync(path.join(STATIC, rel))).digest('base64');
+  return { url: '/' + rel, sri };
+}
+
+// Aplica à observação "antes" só a troca declarada: URL do CDN -> URL local e, no <script> criado
+// com essa URL, integridade '' (padrão do elemento) -> SRI do arquivo. Conta quantas trocou.
+function declared(value, expected, counter) {
+  if (value === LEGACY_SHEETJS_URL) { counter.url += 1; return expected.url; }
+  if (!Array.isArray(value)) { return value; }
+  const out = value.map((v) => declared(v, expected, counter));
+  if (out[0] === 'script' && out[1] === expected.url && out[2] === '') { counter.sri += 1; out[2] = expected.sri; }
+  return out;
+}
 
 function balanced(source, start) {
   let depth = 0;
@@ -58,7 +86,7 @@ function buildContext(lang, impl, mutation) {
   ctx.window = ctx;
   ctx.document = {
     head: { appendChild(node) { env.appended.push(node); return node; } },
-    createElement(tag) { env.created += 1; return { tag, src: '', onload: null, onerror: null }; }
+    createElement(tag) { env.created += 1; return { tag, src: '', integrity: '', onload: null, onerror: null }; }
   };
   vm.createContext(ctx);
   if (lang !== null) {
@@ -179,14 +207,14 @@ async function observeLoader(lang, impl, mutation) {
     const p = api._loadSheetJS();
     const node = env.appended[0];
     ctx.XLSX = MARK; const fired = fire(node, 'onload');
-    out.push(['falsy', String(falsy), fired, await settleAsync(p), env.appended.map((n) => [n.tag, n.src])]);
+    out.push(['falsy', String(falsy), fired, await settleAsync(p), env.appended.map((n) => [n.tag, n.src, n.integrity])]);
   }
   // 3. Carga com sucesso: script injetado com a URL, resolve com window.XLSX.
   {
     const { ctx, env, api } = buildContext(lang, impl, mutation);
     const p = api._loadSheetJS();
     const node = env.appended[0];
-    out.push(['before-load', env.created, env.appended.map((n) => [n.tag, n.src, typeof n.onload, typeof n.onerror])]);
+    out.push(['before-load', env.created, env.appended.map((n) => [n.tag, n.src, n.integrity, typeof n.onload, typeof n.onerror])]);
     ctx.XLSX = MARK; const fired = fire(node, 'onload');
     out.push(['loaded', fired, await settleAsync(p)]);
   }
@@ -229,9 +257,12 @@ async function observe(lang, impl, mutation) {
 async function compareAll(mutation) {
   const assert = require('assert');
   let observations = 0; let results = 0;
+  const expected = vendoredSheetJS();
+  const counter = { url: 0, sri: 0 };
   const leaves = (v) => (Array.isArray(v) && ['ok', 'threw', 'resolved', 'rejected', 'pending'].includes(v[0]) ? 1 : Array.isArray(v) ? v.reduce((n, x) => n + leaves(x), 0) : 0);
   for (const lang of VARIANTS) {
-    const before = await observe(lang, 'before');
+    const literal = await observe(lang, 'before');
+    const before = { parse: literal.parse, loader: declared(literal.loader, expected, counter) };
     const now = await observe(lang, 'current', mutation);
     for (const part of ['parse', 'loader']) {
       assert.strictEqual(now[part].length, before[part].length, `${lang}/${part}: quantidade`);
@@ -241,6 +272,9 @@ async function compareAll(mutation) {
       }
     }
   }
+  // A troca declarada não pode ser vazia: a cópia literal pede o CDN (5 scripts por variante).
+  assert.strictEqual(counter.url, VARIANTS.length * 5, 'troca de URL declarada fora do esperado');
+  assert.strictEqual(counter.sri, VARIANTS.length * 5, 'troca de integridade declarada fora do esperado');
   return [observations, results];
 }
 
