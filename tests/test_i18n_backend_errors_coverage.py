@@ -170,10 +170,13 @@ def test_toda_comparacao_textual_do_frontend_esta_declarada():
     needles = _inventory().FRONTEND_TEXT_LOGIC_NEEDLES
     achados = []
     for path in sorted((ROOT / 'static').rglob('*.js')):
-        # static/vendor/: só bibliotecas de terceiros fixadas por hash (SEC-SHEETJS-1; o conteúdo da pasta é
-        # travado em tests/test_sheetjs_vendor.py). As comparações delas são com as próprias mensagens internas,
-        # nunca com texto de erro do backend.
-        if '/test/' in str(path) or path.name == 'i18n.js' or path.relative_to(ROOT / 'static').parts[0] == 'vendor':
+        # Só o artefato do SheetJS fixado por hash (SEC-SHEETJS-1) fica de fora: é código de terceiros, e as
+        # comparações dele são com as próprias mensagens internas, nunca com texto de erro do backend. Qualquer
+        # outro .js — inclusive outro arquivo em static/vendor/ — continua varrido; o conteúdo da pasta é
+        # travado em tests/test_sheetjs_vendor.py.
+        rel = path.relative_to(ROOT / 'static')
+        sheetjs_artifact = rel.parts[:2] == ('vendor', 'sheetjs') and len(rel.parts) == 4 and rel.name == 'xlsx.full.min.js'
+        if '/test/' in str(path) or path.name == 'i18n.js' or sheetjs_artifact:
             continue
         for number, line in enumerate(path.read_text(encoding='utf-8', errors='ignore').splitlines(), 1):
             for needle in COMPARISON.findall(line):

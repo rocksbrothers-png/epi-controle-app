@@ -2109,8 +2109,10 @@ do Corporate; `index.html` (só `asset_version` difere) e dígitos F4/F5B foram 
   de carga após troca de idioma agora começa num documento novo, e o cache HTTP do navegador do teste é desligado (CDP),
   igual na gravação e na comparação.
 - `tests/test_i18n_backend_errors_coverage.py` (varredura de comparações com texto de erro do backend em
-  `static/**/*.js`) passa a pular `static/vendor/`: o SheetJS minificado compara as próprias mensagens internas
-  (`'onstruct'`, `'SYLK bad record ID'`), não texto do backend. Para a exceção não virar brecha,
-  `tests/test_sheetjs_vendor.py` exige que `static/vendor/` contenha só os 3 arquivos do artefato fixado por hash.
+  `static/**/*.js`) pula **só** o artefato `static/vendor/sheetjs/<versão>/xlsx.full.min.js`: o SheetJS minificado
+  compara as próprias mensagens internas (`'onstruct'`, `'SYLK bad record ID'`), não texto do backend. Qualquer outro
+  `.js` — inclusive em `static/vendor/` — continua varrido, e `tests/test_sheetjs_vendor.py` exige que `static/vendor/`
+  contenha só os 3 arquivos do artefato fixado por hash. Contraprova: um `.js` próprio com comparação textual posto em
+  `static/vendor/outra-lib/` ou em `static/vendor/sheetjs/0.20.3/` reprova nos dois testes.
 - `test_recovery_sem_enumeracao` (medição de tempo, instabilidade já conhecida e sem relação com esta fatia) pode
   oscilar sob `pytest -n 4`; passa isolado.
