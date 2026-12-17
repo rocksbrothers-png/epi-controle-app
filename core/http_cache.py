@@ -38,10 +38,12 @@ NO_STORE_EXACT_PATHS = frozenset({
 })
 
 
-def resolve_cache_control(path):
+def resolve_cache_control(path, status=200):
     """Retorna o valor de Cache-Control para `path`, ou '' quando não se aplica.
 
-    Recebe o caminho já normalizado (sem query string). Função pura.
+    Recebe o caminho já normalizado (sem query string) e o status HTTP da resposta.
+    Função pura. O status só pesa na regra de bibliotecas versionadas: um erro (ex.: 404
+    de uma versão ainda não publicada) nunca é cacheado como imutável.
     """
     p = str(path or '')
     if p.startswith('/api/') or p.startswith('/health') or p.startswith('/ready'):
@@ -53,9 +55,10 @@ def resolve_cache_control(path):
     # /app/index.html antes deste ponto, então só chegam aqui arquivos reais.
     if p.startswith('/app/'):
         return IMMUTABLE
-    # Bibliotecas de terceiros com versão na URL (SEC-SHEETJS-1) → imutáveis.
+    # Bibliotecas de terceiros com versão na URL (SEC-SHEETJS-1) → imutáveis, mas só a
+    # resposta de sucesso: um 404 imutável prenderia a URL de uma versão futura por um ano.
     if VERSIONED_VENDOR_PATH.match(p) and '..' not in p:
-        return IMMUTABLE
+        return IMMUTABLE if 200 <= int(status) < 300 else NO_STORE
     # JS/CSS do legado usam cache-bust por querystring → sempre revalidar.
     if p.endswith('.js') or p.endswith('.css'):
         return NO_STORE

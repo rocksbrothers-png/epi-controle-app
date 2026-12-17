@@ -100,3 +100,44 @@ def test_git_nao_normaliza_os_bytes_do_arquivo_de_terceiros():
                           f'static/vendor/sheetjs/{VERSION}/LICENSE'],
                          cwd=ROOT, capture_output=True, text=True, check=True).stdout
     assert out.count('text: unset') == 2, out
+
+
+def test_cabecalhos_http_reais_do_artefato_versionado():
+    # Pelo servidor real (app.EpiHandler), não só pela função pura: o arquivo versionado sai com os
+    # bytes verificados e cache imutável; erro sob URL versionada, caminho sem versão, travessia,
+    # HTML, JS do legado e API continuam sem cache imutável.
+    import http.client
+    import threading
+    from http.server import ThreadingHTTPServer
+
+    import app
+    from core.http_cache import IMMUTABLE, NO_STORE
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), app.EpiHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def get(path):
+        conn = http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=20)
+        try:
+            conn.request('GET', path)
+            res = conn.getresponse()
+            return res.status, res.getheader('Cache-Control'), res.read()
+        finally:
+            conn.close()
+
+    try:
+        status, cache, body = get(f'/vendor/sheetjs/{VERSION}/xlsx.full.min.js')
+        assert (status, cache) == (200, IMMUTABLE)
+        assert hashlib.sha256(body).hexdigest() == SHA256 and _sri(body) == SRI
+        for path in ('/vendor/sheetjs/9.9.9/xlsx.full.min.js', '/vendor/sheetjs/latest/xlsx.full.min.js',
+                     f'/vendor/sheetjs/{VERSION}/../../app.js'):
+            status, cache, _ = get(path)
+            assert status == 404 and cache == NO_STORE, (path, status, cache)
+        for path in ('/index.html', '/app.js', '/js/modules/purchases/integrations/supplier-import-loader.js'):
+            status, cache, _ = get(path)
+            assert status == 200 and cache == NO_STORE, (path, status, cache)
+        status, cache, _ = get('/api/authorized-suppliers')
+        assert cache == NO_STORE, (status, cache)
+    finally:
+        server.shutdown()
+        server.server_close()

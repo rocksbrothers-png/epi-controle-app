@@ -77,3 +77,15 @@ def test_vendor_without_semver_or_with_traversal_is_not_immutable():
         assert resolve_cache_control(p) != IMMUTABLE, p
     assert resolve_cache_control('/vendor/sheetjs/latest/xlsx.full.min.js') == NO_STORE
     assert resolve_cache_control('/js/modules/purchases/integrations/supplier-import-loader.js') == NO_STORE
+
+
+def test_versioned_vendor_error_is_never_immutable():
+    # Um 404 (ex.: versão ainda não publicada) ou outro erro sob URL versionada não pode ficar
+    # um ano em cache: seria servido no lugar do arquivo quando a versão fosse publicada.
+    for status in (404, 403, 500, 301):
+        assert resolve_cache_control('/vendor/sheetjs/9.9.9/xlsx.full.min.js', status) == NO_STORE, status
+    assert resolve_cache_control('/vendor/sheetjs/0.20.3/xlsx.full.min.js', 200) == IMMUTABLE
+    # O status não altera as demais regras (comportamento anterior preservado).
+    assert resolve_cache_control('/app/main.dart.js', 404) == IMMUTABLE
+    assert resolve_cache_control('/app.js', 200) == NO_STORE
+    assert resolve_cache_control('/images/logo.png', 404) == ''

@@ -2075,7 +2075,7 @@ do Corporate; `index.html` (só `asset_version` difere) e dígitos F4/F5B foram 
 |---|---|
 | `s.src = 'https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js'` (sem versão, sem SRI; 0.18.5 na prática) | `s.src = '/vendor/sheetjs/0.20.3/xlsx.full.min.js'` + `s.integrity = 'sha384-EnyY0/GS…yzdT'` |
 | `core/csp.py` libera a URL do jsDelivr em `script-src` | Removida (sem consumidores); o arquivo local é coberto por `'self'` |
-| `.js` fora de `/app/` sempre `no-store` | `public, max-age=31536000, immutable` só para `/vendor/<lib>/<X.Y.Z>/<arquivo>` |
+| `.js` fora de `/app/` sempre `no-store` | `public, max-age=31536000, immutable` só para `/vendor/<lib>/<X.Y.Z>/<arquivo>` **com resposta 2xx**; erro (ex.: 404 de versão não publicada) sai `no-store` |
 
 - Artefato: SHA-256 `cc015130aa8521e7f088f88898eba949ccdcbfb38df0bd129b44b7273c3a6f41`, SRI
   `sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT`, 951.904 bytes — idêntico no CDN oficial, no
@@ -2088,7 +2088,10 @@ do Corporate; `index.html` (só `asset_version` difere) e dígitos F4/F5B foram 
 
 - `tests/test_sheetjs_vendor.py`: hashes, tamanho, versão embutida, licença, `PROVENANCE.md`, versão única,
   conteúdo da pasta travado, URL/SRI do carregador = arquivo, CSP sem origem de terceiros para o SheetJS, atributos do git.
-- `tests/test_http_cache_policy.py`: `immutable` para a URL versionada; sem versão X.Y.Z, subpasta ou `..` não casa.
+- `tests/test_http_cache_policy.py`: `immutable` para a URL versionada; sem versão X.Y.Z, subpasta ou `..` não casa; erro
+  sob URL versionada nunca é imutável. `tests/test_sheetjs_vendor.py` confere os cabeçalhos pelo servidor real
+  (`app.EpiHandler`): arquivo versionado 200 + `immutable` + bytes verificados; 404 versionado, caminho sem versão,
+  travessia, HTML, JS do legado e API sem `immutable`.
 - Caracterização (`supplier-import-runtime.js`): a única diferença aceita contra a cópia literal é a declarada
   (URL do CDN → URL local; `integrity` `''` → SRI), com URL e SRI derivadas do próprio arquivo vendorizado e contagem
   exata das trocas. Mutações: 38/38 (7 novas de URL/versão/integridade).
