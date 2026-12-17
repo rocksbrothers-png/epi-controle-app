@@ -14,9 +14,12 @@ própria (hash do script embutido), como a rota real. Em cada um dos 5 idiomas:
   botão de fornecedor da PO — cada clique tem de chegar à função.
 - **Imagens:** logotipo da empresa, foto do EPI e assinatura (desenhada no modal e
   exibida) carregam (`naturalWidth > 0`); QR code externo é permitido.
-- **Bibliotecas:** html5-qrcode, ZXing, SheetJS (sob demanda) e htmx. Sem `--libs-dir`,
+- **Bibliotecas:** html5-qrcode, ZXing e htmx (CDN). Sem `--libs-dir`,
   um stub no mesmo URL exato prova só que a política libera o URL; com `--libs-dir` (pacotes
   npm nas mesmas versões), o código REAL roda sob a CSP e é exercitado.
+- **SheetJS (SEC-SHEETJS-1):** servido pela própria origem (static/vendor/sheetjs/<versão>/) e
+  carregado com SRI pelo caminho real da importação; sempre o código REAL, sob a CSP aplicada,
+  sem nenhuma origem de terceiros para ele em `script-src`.
 - **Portais:** portal do colaborador (tela de validação do link) e portal do
   fornecedor (o script embutido roda e mostra a cotação).
 - **Ficha:** HTML com a política da ficha mostra logotipo e assinatura e roda só o
@@ -31,7 +34,7 @@ violação; o controle sem CSP mostra que as mesmas injeções executam (o teste
 em Report-Only, executam mas são reportadas (o que produção passa a registrar).
 
 python scripts/browser/security_csp_v1.py --output /tmp/security-csp-v1 [--libs-dir /tmp/libs]
-  (para --libs-dir: npm pack htmx.org@1.9.12 html5-qrcode@2.3.8 @zxing/browser@0.1.5 xlsx e extraia
+  (para --libs-dir: npm pack htmx.org@1.9.12 html5-qrcode@2.3.8 @zxing/browser@0.1.5 e extraia
    cada .tgz em <dir>/<nome-versao>/)
 CHROMIUM_EXECUTABLE=/usr/bin/chromium seleciona um navegador já instalado.
 """
@@ -75,9 +78,10 @@ REAL_LIB_FILES = {
     # em produção (preexistente, docs/SECURITY_CSP_V1.md §6). Aqui o bundle UMD real é servido no URL
     # liberado só para conferir a compatibilidade do código com a CSP.
     'https://unpkg.com/@zxing/browser@0.1.5/umd/index.min.js': 'zxing-browser-0.1.5/package/umd/zxing-browser.min.js',
-    'https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js': 'xlsx-0.18.5/package/dist/xlsx.full.min.js',
 }
 REAL_LIBS = {'dir': None}
+# SEC-SHEETJS-1: a única versão vendorizada do SheetJS (servida pela própria origem).
+SHEETJS_VERSION = next(p.name for p in (base.ROOT / 'static/vendor/sheetjs').iterdir() if p.is_dir())
 
 VIOLATION_RECORDER = """
 window.__csp = [];
@@ -317,11 +321,19 @@ def check_images_and_libs(f):
       await img.decode().catch(() => null); return img.naturalWidth > 0;
     }""")
     page.evaluate('async () => { await loadHtml5QrcodeLibrary().catch(() => null); await loadZxingLibrary().catch(() => null); }')
-    # SheetJS: pelo caminho real (importar planilha .xlsx de fornecedores); o stub não lê o arquivo.
+    # SheetJS: pelo caminho real (importar planilha .xlsx de fornecedores). O arquivo é o oficial
+    # vendorizado, da própria origem, verificado pela SRI e executado sob a CSP aplicada.
     f.view('compras')
     page.set_input_files('#compras-suppliers-csv', files=[dict(name='fornecedores.xlsx', buffer=b'QA',
                          mimeType='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')])
     page.evaluate('async () => { await importSuppliersCSV(); }')
+    sheetjs = page.evaluate("""() => {
+      const s = [...document.querySelectorAll('script')].find((el) => el.src.includes('/vendor/sheetjs/'));
+      return {version: (window.XLSX && window.XLSX.version) || null, src: s ? new URL(s.src).pathname : null,
+              integrity: s ? s.integrity : null};
+    }""")
+    sheetjs_ok = (sheetjs['version'] == SHEETJS_VERSION and sheetjs['src'] == f'/vendor/sheetjs/{SHEETJS_VERSION}/xlsx.full.min.js'
+                  and str(sheetjs['integrity']).startswith('sha384-'))
     if REAL_LIBS['dir']:
         # Código real: as bibliotecas carregaram e funcionam (SheetJS lê uma planilha gerada na hora).
         real = page.evaluate("""() => {
@@ -340,8 +352,9 @@ def check_images_and_libs(f):
         libs = sorted(LAZY_LIBS) if real == ['html5-qrcode', 'htmx', 'xlsx', 'zxing'] else real
     else:
         libs = sorted(page.evaluate('window.__libs || []'))
-    ok = bool(photo) and all(photo) and bool(logo) and all(logo) and signature['ok'] and qr and libs == sorted(LAZY_LIBS)
-    return dict(ok=ok, epi_photo=photo, logo=logo, signature=signature, qr=qr, lazy_libs=libs)
+    ok = (bool(photo) and all(photo) and bool(logo) and all(logo) and signature['ok'] and qr and libs == sorted(LAZY_LIBS)
+          and sheetjs_ok)
+    return dict(ok=ok, epi_photo=photo, logo=logo, signature=signature, qr=qr, lazy_libs=libs, sheetjs=sheetjs)
 
 
 def check_employee_portal(browser, origin, locale):

@@ -27,7 +27,14 @@ const mutations = [
   ['rules', 'contact_email removido', " || k('contact_email')", ''],
   ['rules', 'campo email renomeado', 'email: k(', 'contact: k('],
   // Carregador (integrations)
-  ['loader', 'URL do SheetJS', "'https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js'", "'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'"],
+  // SEC-SHEETJS-1: origem e integridade do script (a referência vem do arquivo vendorizado).
+  ['loader', 'URL de outra versão', "'/vendor/sheetjs/0.20.3/xlsx.full.min.js'", "'/vendor/sheetjs/0.20.2/xlsx.full.min.js'"],
+  ['loader', 'URL sem versão', "'/vendor/sheetjs/0.20.3/xlsx.full.min.js'", "'/vendor/sheetjs/xlsx.full.min.js'"],
+  ['loader', 'volta ao CDN sem versão', "'/vendor/sheetjs/0.20.3/xlsx.full.min.js'", "'https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js'"],
+  ['loader', 'sem integrity', '      s.integrity = SHEETJS_INTEGRITY;\n', ''],
+  ['loader', 'hash adulterado', "'sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT'", "'sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JAAAA'"],
+  ['loader', 'algoritmo trocado', "'sha384-", "'sha256-"],
+  ['loader', 'integrity vazia', 's.integrity = SHEETJS_INTEGRITY;', "s.integrity = '';"],
   ['loader', 'sem atalho XLSX já carregado', 'if (win.XLSX) return win.XLSX;', ''],
   ['loader', 'atalho estrito', 'if (win.XLSX) return win.XLSX;', 'if (win.XLSX !== undefined) return win.XLSX;'],
   ['loader', 'onload resolve o elemento', 's.onload = () => resolve(win.XLSX);', 's.onload = () => resolve(s);'],

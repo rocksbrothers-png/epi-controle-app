@@ -744,7 +744,8 @@ class EpiHandler(SimpleHTTPRequestHandler):
         if library_response:
             self.send_header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'")
             self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
-        cache_control = 'private, no-store' if library_response else resolve_cache_control(path)
+        cache_control = 'private, no-store' if library_response else resolve_cache_control(
+            path, getattr(self, '_response_status', 200))
         if cache_control:
             self.send_header('Cache-Control', cache_control)
             if is_no_store(cache_control):
@@ -753,6 +754,7 @@ class EpiHandler(SimpleHTTPRequestHandler):
 
     def send_response(self, code, message=None):
         self._route_csp_sent = False
+        self._response_status = code  # a política de cache de /vendor/ depende do status
         return super().send_response(code, message)
 
     def send_header(self, keyword, value):

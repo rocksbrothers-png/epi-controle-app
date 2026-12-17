@@ -30,8 +30,8 @@ SPA_EXTERNAL_SCRIPTS = (
     # Leitura de QR/código de barras (app.js, carregados sob demanda).
     'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js',
     'https://unpkg.com/@zxing/browser@0.1.5/umd/index.min.js',
-    # Importação de planilhas (app.js, sob demanda).
-    'https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js',
+    # SEC-SHEETJS-1: o SheetJS saiu daqui. Agora é servido pela própria origem
+    # (static/vendor/sheetjs/<versão>/, coberto por 'self') e carregado com SRI.
 )
 
 SPA_DIRECTIVES = (
