@@ -2083,6 +2083,8 @@ do Corporate; `index.html` (só `asset_version` difere) e dígitos F4/F5B foram 
     erro ao serem lidas. Cobre a lacuna da guarda estática: `integrations/` não proíbe `window`, e no harness de caracterização
     `window` é o próprio contexto. Três mutações novas, que antes sobreviviam (atalho e `onload` lendo `window.XLSX`/`globalThis.XLSX`
     e rótulo lido do tradutor global), passam a ser detectadas: 35/35.
+    A URL do script esperada no isolamento é lida do carregador em disco (literal em `s.src` ou a constante atribuída a ele),
+    sem fixar a origem: a troca do CDN pela cópia vendorizada (SEC-SHEETJS-1) não reabre este teste.
 - Validação do PostgreSQL feita localmente para esta fatia, num cluster efêmero e isolado, com dados sintéticos e schema criado
   por `core.bootstrap.init_db`. `tests_postgres/` deu 703/703 nos dois repositórios. Os 803/807 testes de `tests/` que o CI pula
   por falta de banco foram executados: 759/763 aprovados mais 44/44 de portal docs (com `python-docx`/`xlwt` do CI). O ESLint

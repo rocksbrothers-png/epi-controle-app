@@ -373,8 +373,24 @@ async function isolatedScenarios(ctx, rules, loader) {
   const bad = load({ win: {}, doc, errorMessage: () => 'mensagem injetada' });
   appended[1].onerror();
   await assert.rejects(bad, { message: 'mensagem injetada' });
-  assert.deepStrictEqual(appended.map((n) => [n.tag, n.src]), [['script', 'https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js'],
-    ['script', 'https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js']]);
+  const url = loaderScriptUrl();
+  assert.deepStrictEqual(appended.map((n) => [n.tag, n.src]), [['script', url], ['script', url]]);
+}
+
+// URL do SheetJS como o carregador real (arquivo em disco, nunca a cópia mutada) a declara:
+// literal em `s.src = '...'` ou constante `const X = '...'` atribuída a `s.src`. O isolamento
+// confere só que a URL vem do módulo, sem fixar qual é (a origem é decisão da SEC-SHEETJS-1).
+function loaderScriptUrl() {
+  const source = read(LOADER);
+  const assigned = source.match(/\bs\.src\s*=\s*([^;]+);/);
+  if (!assigned) { throw new Error('carregador sem atribuição a s.src'); }
+  const expr = assigned[1].trim();
+  const literal = expr.match(/^(['"])([^'"]+)\1$/);
+  if (literal) { return literal[2]; }
+  if (!/^[A-Za-z_$][\w$]*$/.test(expr)) { throw new Error('s.src com expressão não suportada: ' + expr); }
+  const declared = source.match(new RegExp('\\bconst\\s+' + expr + '\\s*=\\s*([\'"])([^\'"]+)\\1\\s*;'));
+  if (!declared) { throw new Error('constante da URL não encontrada: ' + expr); }
+  return declared[2];
 }
 
 module.exports = function register({ testAsync, test }) {
