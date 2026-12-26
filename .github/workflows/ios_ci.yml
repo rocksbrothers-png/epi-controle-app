@@ -77,6 +77,11 @@ on:
 # `ios_ci.yml` disparado por push na `main` cairiam no mesmo grupo
 # `ios-ci-refs/heads/main` e, com `cancel-in-progress`, um cancelaria o outro —
 # a certificação apareceria como cancelada sem nunca ter reprovado nada.
+# Nenhum job deste workflow usa o GITHUB_TOKEN para escrever: checkout e
+# upload do .app bastam com leitura do conteúdo.
+permissions:
+  contents: read
+
 concurrency:
   group: ios-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
