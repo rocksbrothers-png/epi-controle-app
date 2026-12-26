@@ -78,10 +78,16 @@ function updateUserLimitHint() {
 function goToCheckout(checkoutToken) {
   // Leva ao checkout a CAPABILITY server-side (checkout_token), não o company_id
   // cru: a empresa/tenant são resolvidos no backend a partir do token (#383).
-  const search = new URLSearchParams({
-    plan: ctx.plan, cycle: ctx.cycle, lang: ctx.lang,
-    checkout_token: String(checkoutToken || ''),
-  });
+  //
+  // A capability NÃO viaja na URL (evita exposição em histórico do navegador e
+  // em logs de acesso — §9). É entregue via sessionStorage (mesma origem, mesma
+  // aba, volátil). Fallback de compatibilidade: sem sessionStorage disponível,
+  // mantém o token na query para não quebrar o fluxo.
+  const token = String(checkoutToken || '');
+  const search = new URLSearchParams({ plan: ctx.plan, cycle: ctx.cycle, lang: ctx.lang });
+  let stored = false;
+  try { sessionStorage.setItem('epi_checkout_token', token); stored = true; } catch (_e) { stored = false; }
+  if (!stored) search.set('checkout_token', token);
   window.location.href = `/pagamento?${search.toString()}`;
 }
 
