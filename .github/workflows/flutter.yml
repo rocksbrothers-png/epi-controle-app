@@ -70,7 +70,16 @@ jobs:
     name: Build Android APK (debug)
     runs-on: ubuntu-latest
     needs: analyze-and-test
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/claude/')
+    # Também em PRs de dependência Flutter do Dependabot (`dependabot/pub/*`):
+    # uma atualização de pacote pode quebrar o build Android ou o app no
+    # emulador sem tocar em nenhum arquivo Dart. Esses PRs rodam com token
+    # somente leitura e sem acesso aos secrets do repositório; o APK debug não
+    # precisa deles (Firebase vazio, API_BASE_URL resolvida pelo guard). O AAB
+    # de release continua só na `main`.
+    if: >-
+      github.ref == 'refs/heads/main'
+      || startsWith(github.ref, 'refs/heads/claude/')
+      || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'dependabot/pub/'))
     steps:
       - uses: actions/checkout@v7
 
@@ -339,7 +348,16 @@ jobs:
     needs: analyze-and-test
     # Roda no push (main/claude-**); pulado no espelho de pull_request para não
     # gastar minutos de emulador duas vezes.
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/claude/')
+    # Também em PRs de dependência Flutter do Dependabot (`dependabot/pub/*`):
+    # uma atualização de pacote pode quebrar o build Android ou o app no
+    # emulador sem tocar em nenhum arquivo Dart. Esses PRs rodam com token
+    # somente leitura e sem acesso aos secrets do repositório; o APK debug não
+    # precisa deles (Firebase vazio, API_BASE_URL resolvida pelo guard). O AAB
+    # de release continua só na `main`.
+    if: >-
+      github.ref == 'refs/heads/main'
+      || startsWith(github.ref, 'refs/heads/claude/')
+      || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'dependabot/pub/'))
     steps:
       - uses: actions/checkout@v7
 
