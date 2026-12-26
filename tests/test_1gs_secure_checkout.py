@@ -419,3 +419,88 @@ def test_t11_legitimate_end_to_end(monkeypatch):
     # Webhook aprova → empresa correta é ativada.
     subscriptions_service.sync_subscription_status(conn, rows[0]['preapproval_id'], 'authorized')
     assert conn.execute('SELECT active FROM companies WHERE id=?', (company_id,)).fetchone()[0] == 1
+
+
+# ── T12..T15: ativação por pagamento avulso (Pix/boleto) aprovado ─────────────
+#
+# Pagamentos avulsos usam id NUMÉRICO (formato real do MP, [0-9]{1,20}); o mock
+# genérico _mock_mp devolve 'PAY-1' (válido só para preapproval), por isso estes
+# testes usam um mock próprio com id numérico e um stub de mp_client.get.
+
+def _mock_mp_oneoff(monkeypatch, *, pay_id, get_status):
+    def fake_post(path, body):
+        return {'id': pay_id, 'status': 'pending', 'currency_id': 'BRL',
+                'point_of_interaction': {'transaction_data': {
+                    'qr_code': 'Q', 'qr_code_base64': 'B', 'ticket_url': 'T'}}}
+    def fake_get(path):
+        return {'id': pay_id, 'status': get_status, 'status_detail': get_status}
+    monkeypatch.setattr(service.mp_client, 'post', fake_post)
+    monkeypatch.setattr(service.mp_client, 'get', fake_get)
+
+
+def _pix_checkout(conn, monkeypatch, company_id, pay_id, *, get_status='approved'):
+    _mock_mp_oneoff(monkeypatch, pay_id=pay_id, get_status=get_status)
+    _bind_conn(monkeypatch, conn)
+    tok = _token(conn, company_id)
+    payments_routes.handle_post_pix(
+        FakeHandler(), None,
+        {'checkout_token': tok, 'plan_key': 'start', 'cycle': 'monthly',
+         'payer_email': 'dona@liva.com'}, None)
+
+
+def test_t12_approved_pix_activates_bound_pending_company(monkeypatch):
+    conn = _full_db()
+    monkeypatch.setattr(onboarding, 'send_credentials_email', lambda *a, **k: True)
+    _seed_pending_company(conn, 1, CNPJ_A)
+    _pix_checkout(conn, monkeypatch, 1, '700001')
+    assert conn.execute('SELECT active FROM companies WHERE id=1').fetchone()[0] == 0
+    service.handle_webhook(conn, {'type': 'payment'}, {'data.id': '700001'})
+    assert conn.execute('SELECT active FROM companies WHERE id=1').fetchone()[0] == 1
+
+
+def test_t13_pending_pix_does_not_activate(monkeypatch):
+    conn = _full_db()
+    monkeypatch.setattr(onboarding, 'send_credentials_email', lambda *a, **k: True)
+    _seed_pending_company(conn, 1, CNPJ_A)
+    _pix_checkout(conn, monkeypatch, 1, '700002', get_status='pending')
+    service.handle_webhook(conn, {'type': 'payment'}, {'data.id': '700002'})
+    assert conn.execute('SELECT active FROM companies WHERE id=1').fetchone()[0] == 0
+
+
+def test_t14_activation_uses_local_company_not_payload(monkeypatch):
+    # Segurança: a empresa vem do REGISTRO LOCAL (binding do checkout_token),
+    # nunca do payload do webhook. Uma empresa pendente NÃO vinculada ao pagamento
+    # não é ativada mesmo que seu id apareça no corpo do webhook.
+    conn = _full_db()
+    monkeypatch.setattr(onboarding, 'send_credentials_email', lambda *a, **k: True)
+    _seed_pending_company(conn, 1, CNPJ_A)  # vinculada ao pagamento
+    _seed_pending_company(conn, 2, CNPJ_B)  # vítima: não vinculada
+    _pix_checkout(conn, monkeypatch, 1, '700003')
+    service.handle_webhook(
+        conn,
+        {'type': 'payment', 'data': {'id': '700003'}, 'company_id': 2, 'user_id': 2},
+        {'data.id': '700003'})
+    assert conn.execute('SELECT active FROM companies WHERE id=1').fetchone()[0] == 1
+    assert conn.execute('SELECT active FROM companies WHERE id=2').fetchone()[0] == 0
+
+
+def test_t15_approved_payment_for_active_company_is_noop(monkeypatch):
+    # Renovação Pix/boleto de empresa já ativa: idempotente (não reativa, sem
+    # reenvio de credenciais).
+    conn = _full_db()
+    sent = []
+    monkeypatch.setattr(onboarding, 'send_credentials_email', lambda *a, **k: sent.append(1) or True)
+    conn.execute(
+        "INSERT INTO companies (id, name, cnpj, active, license_status) VALUES (9,'C9',?,1,'active')",
+        (CNPJ_A,))
+    conn.commit()
+    _mock_mp_oneoff(monkeypatch, pay_id='700004', get_status='approved')
+    service._record_payment(
+        conn, company_id=9, plan_id='start', mp_payment_id='700004', resource_type='payment',
+        payer_email='a@x.com', payment_method='pix', amount=297.0, currency='BRL',
+        status='pending', status_detail='', external_reference='',
+        qr_code='', qr_code_base64='', ticket_url='', raw={})
+    conn.commit()
+    service.handle_webhook(conn, {'type': 'payment'}, {'data.id': '700004'})
+    assert conn.execute('SELECT active FROM companies WHERE id=9').fetchone()[0] == 1
+    assert sent == []  # já ativa → sem reenvio de credenciais

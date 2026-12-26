@@ -1059,4 +1059,23 @@ def handle_webhook(connection, payload, query):
             structured_log('warning', 'subscriptions.webhook_sync_failed',
                            resource_id=resource_id, error=str(exc))
 
+    # Onboarding — Pix/boleto avulso do checkout público: um pagamento avulso
+    # APROVADO ativa a empresa pendente vinculada. Segurança idêntica à do cartão
+    # (sync_subscription_status): o company_id vem do REGISTRO LOCAL (gravado a
+    # partir do checkout_token em create_public_oneoff_payment), NUNCA do payload
+    # do Mercado Pago. activate_tenant_and_notify é idempotente (só age se a
+    # empresa está pendente), então renovações de Pix/boleto de uma empresa já
+    # ativa são no-op. Best-effort: nunca bloqueia a confirmação ao MP.
+    if (resource_type == 'payment' and not status_info.get('stale')
+            and status_info.get('status') == 'approved'):
+        record = get_payment_by_mp_id(connection, resource_id, 'payment')
+        company_id = record.get('company_id') if record else None
+        if company_id not in (None, ''):
+            try:
+                from modules.onboarding import service as onboarding_service
+                onboarding_service.activate_tenant_and_notify(connection, int(company_id))
+            except Exception as exc:  # pragma: no cover - defensivo
+                structured_log('warning', 'onboarding.activate_on_payment_failed',
+                               company_id=company_id, error=str(exc))
+
     return {'ok': True, 'synced': True, 'status': status_info.get('status'), 'resource_type': resource_type}
