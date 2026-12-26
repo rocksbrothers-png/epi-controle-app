@@ -8,7 +8,10 @@ fonte por lote nas funções de relatório/painel e no mapa agregado por EPI.
 """
 
 import sqlite3
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+import pytest
 
 from core.schema import ensure_stock_lifecycle_model
 from modules.stock.service import (
@@ -21,6 +24,7 @@ from modules.stock.service import (
 TODAY = date(2026, 7, 18)
 PAST = '2026-01-01'    # vencido relativo a TODAY
 FUTURE = '2027-01-01'  # válido
+COMPANY_TZ = ZoneInfo('America/Sao_Paulo')  # fuso padrão de validity_policy (empresa sem `timezone`)
 
 
 def _conn():
@@ -138,6 +142,46 @@ def test_overview_valid_lot_under_expired_catalog_not_at_risk():
 
 
 # ── alertas (compute_alerts) por lote físico ──────────────────────────────────
+#
+# QA-DATE-DETERMINISM-1: compute_alerts não recebe "hoje"; ele vem de dois relógios reais —
+# validity_policy (modules/stock/eligibility.py, `datetime.now(timezone.utc)` no fuso da empresa:
+# rege a validade física do alerta de fabricante) e `date.today()` (modules/alerts/service.py: CA e
+# fallback). Sem controlar os dois, PAST/FUTURE eram relativos ao dia em que a suíte roda, e o lote
+# FUTURE (2027-01-01) entrou na janela de 30 dias em dezembro de 2026. O relógio controlado abaixo
+# segue o padrão já usado em tests/test_portal_docs_postgres.py (troca o `datetime` do módulo via
+# monkeypatch, restaurado ao fim de cada teste); nenhuma regra de negócio muda.
+
+def _local_instant(day, hour=12, minute=0):
+    """Instante do relógio de parede do fuso da empresa, como datetime com fuso."""
+    return datetime(day.year, day.month, day.day, hour, minute, tzinfo=COMPANY_TZ)
+
+
+@pytest.fixture
+def frozen_clock(monkeypatch):
+    """Congela os dois relógios lidos por compute_alerts num instante escolhido pelo teste."""
+    from modules.alerts import service as alerts_service
+    from modules.stock import eligibility
+
+    def freeze(instant):
+        assert instant.tzinfo is not None, 'instante precisa de fuso'
+        utc = instant.astimezone(timezone.utc)
+
+        class _Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return utc.astimezone(tz) if tz is not None else utc.replace(tzinfo=None)
+
+        class _Today(date):
+            @classmethod
+            def today(cls):
+                return instant.date()
+
+        monkeypatch.setattr(eligibility, 'datetime', _Clock)
+        monkeypatch.setattr(alerts_service, 'date', _Today)
+        return instant
+
+    return freeze
+
 
 def _alerts(conn, epi_row):
     from modules.alerts.service import compute_alerts
@@ -149,8 +193,9 @@ def _alerts(conn, epi_row):
     )
 
 
-def test_alert_manufacturer_fires_on_expired_lot_with_catalog_valid():
-    # PAST/FUTURE são absolutos (passado/futuro) relativos ao hoje real do alerta.
+def test_alert_manufacturer_fires_on_expired_lot_with_catalog_valid(frozen_clock):
+    # PAST/FUTURE são relativos a TODAY, o "hoje" congelado do alerta (fuso da empresa).
+    frozen_clock(_local_instant(TODAY))
     conn = _conn()
     _add(conn, 7, PAST)  # EPI 7: catálogo FUTURE, lote físico vencido
     manu = [a for a in _alerts(conn, {
@@ -162,7 +207,8 @@ def test_alert_manufacturer_fires_on_expired_lot_with_catalog_valid():
     assert PAST in manu[0]['description']  # mostra a validade do LOTE, não do catálogo
 
 
-def test_alert_manufacturer_silent_for_valid_lot_under_expired_catalog():
+def test_alert_manufacturer_silent_for_valid_lot_under_expired_catalog(frozen_clock):
+    frozen_clock(_local_instant(TODAY))
     conn = _conn()
     _add(conn, 8, FUTURE)  # EPI 8: catálogo PAST, lote físico válido
     manu = [a for a in _alerts(conn, {
@@ -171,6 +217,69 @@ def test_alert_manufacturer_silent_for_valid_lot_under_expired_catalog():
         'ca_expiry': FUTURE, 'epi_validity_date': PAST,
     }) if a.get('category') == 'manufacturer']
     assert manu == []  # lote físico válido → sem falso alerta de validade vencida
+
+
+def test_frozen_clock_controls_both_clocks_read_by_alerts(frozen_clock):
+    # Prova de que o teste não depende do dia real: o "hoje" da política de validade e o do
+    # módulo de alertas são exatamente o instante congelado, no fuso da empresa.
+    from modules.alerts import service as alerts_service
+    from modules.stock.eligibility import validity_policy
+    frozen_clock(_local_instant(TODAY, 23, 59))
+    assert validity_policy(_conn(), 1)['as_of_date'] == TODAY.isoformat()
+    assert alerts_service.date.today() == TODAY
+    assert alerts_service.date.fromisoformat('2026-07-18') == TODAY  # o resto de `date` continua real
+
+
+# Fronteiras da janela de validade do fabricante (30 dias, vencimento vale até o dia, fuso da
+# empresa), verificadas pelo caminho real de compute_alerts. Cada caso: dia local "hoje", hora local,
+# validade física do lote e o alerta esperado — None, ou (tipo, chave do título, dias).
+EXPIRING = 'operationalAlerts.manufacturer.expiringTitle'
+EXPIRED = 'operationalAlerts.manufacturer.expiredTitle'
+
+
+@pytest.mark.parametrize('today, hour, lot, expected', [
+    # janela comum
+    (date(2026, 7, 18), 12, date(2026, 8, 18), None),                       # 31 dias: fora da janela
+    (date(2026, 7, 18), 12, date(2026, 8, 17), ('warning', EXPIRING, 30)),  # início da janela
+    (date(2026, 7, 18), 12, date(2026, 7, 26), ('warning', EXPIRING, 8)),
+    (date(2026, 7, 18), 12, date(2026, 7, 25), ('danger', EXPIRING, 7)),    # passa a crítico
+    (date(2026, 7, 18), 12, date(2026, 7, 18), ('danger', EXPIRING, 0)),    # vence hoje: ainda não vencido
+    (date(2026, 7, 18), 12, date(2026, 7, 17), ('danger', EXPIRED, -1)),    # vencido ontem
+    # virada de mês (fevereiro não bissexto)
+    (date(2026, 1, 31), 12, date(2026, 3, 2), ('warning', EXPIRING, 30)),
+    (date(2026, 1, 31), 12, date(2026, 3, 3), None),
+    # virada de ano
+    (date(2026, 12, 31), 12, date(2027, 1, 30), ('warning', EXPIRING, 30)),
+    (date(2026, 12, 31), 12, date(2027, 1, 31), None),
+    (date(2027, 1, 1), 12, date(2026, 12, 31), ('danger', EXPIRED, -1)),
+    # ano bissexto
+    (date(2028, 2, 28), 12, date(2028, 2, 29), ('danger', EXPIRING, 1)),
+    (date(2028, 2, 29), 12, date(2028, 3, 30), ('warning', EXPIRING, 30)),
+    (date(2028, 2, 29), 12, date(2028, 3, 31), None),
+    # fuso: 23h59 em São Paulo já é o dia seguinte em UTC — vale o dia da empresa
+    (date(2026, 12, 31), 23, date(2026, 12, 31), ('danger', EXPIRING, 0)),
+    (date(2026, 7, 17), 23, date(2026, 7, 17), ('danger', EXPIRING, 0)),
+    # 00h01 local: o dia novo começou para a empresa
+    (date(2027, 1, 1), 0, date(2026, 12, 31), ('danger', EXPIRED, -1)),
+])
+def test_alert_manufacturer_window_boundaries(frozen_clock, today, hour, lot, expected):
+    instant = frozen_clock(_local_instant(today, hour, 59 if hour == 23 else 1 if hour == 0 else 0))
+    if hour == 23:  # o caso só prova algo se o dia UTC já virou
+        assert instant.astimezone(timezone.utc).date() == today + timedelta(days=1)
+    conn = _conn()
+    _add(conn, 7, lot.isoformat())
+    manu = [a for a in _alerts(conn, {
+        'id': 7, 'company_id': 1, 'unit_id': 2, 'active': 1, 'name': 'Capacete',
+        'company_name': 'Acme', 'stock': 5, 'unit_measure': 'un',
+        'ca_expiry': (today + timedelta(days=365)).isoformat(), 'epi_validity_date': '',
+    }) if a.get('category') == 'manufacturer']
+    if expected is None:
+        assert manu == []
+    else:
+        kind, title_key, days = expected
+        assert len(manu) == 1
+        assert (manu[0]['type'], manu[0]['presentation']['title_key'], manu[0]['presentation']['params']['days']) == (kind, title_key, days)
+        assert manu[0]['presentation']['params']['date'] == lot.isoformat()
 
 
 # ── dashboard (_epis_a_vencer) por lote físico ────────────────────────────────
