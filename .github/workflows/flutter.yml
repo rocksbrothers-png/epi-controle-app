@@ -10,6 +10,11 @@ on:
       - 'flutter/**'
   workflow_dispatch:
 
+# Nenhum job deste workflow usa o GITHUB_TOKEN para escrever: checkout e
+# upload de artefatos bastam com leitura do conteúdo.
+permissions:
+  contents: read
+
 defaults:
   run:
     working-directory: flutter
@@ -77,10 +82,16 @@ jobs:
           # O bytecode do app continua Java 17 (compileOptions/jvmTarget).
           java-version: '21'
 
-      - uses: gradle/actions/setup-gradle@v6.4.1
+      - uses: gradle/actions/setup-gradle@v6.5.0
         with:
           gradle-version: wrapper
-          cache-read-only: false
+          # Só a `main` grava o cache do Gradle; branches e PRs apenas leem o
+          # cache da `main`. Os caches gravados por branch ocupavam a cota do
+          # repositório e a `main` perdia o seu ("Gradle User Home cache not
+          # found"), passando a baixar tudo do Maven Central a cada execução —
+          # que respondeu HTTP 429 (Too Many Requests) e derrubou APK e
+          # integração em 19/11 e 23/11. Recomendação do gradle/actions.
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - uses: subosito/flutter-action@v2
         with:
@@ -197,10 +208,16 @@ jobs:
           # O bytecode do app continua Java 17 (compileOptions/jvmTarget).
           java-version: '21'
 
-      - uses: gradle/actions/setup-gradle@v6.4.1
+      - uses: gradle/actions/setup-gradle@v6.5.0
         with:
           gradle-version: wrapper
-          cache-read-only: false
+          # Só a `main` grava o cache do Gradle; branches e PRs apenas leem o
+          # cache da `main`. Os caches gravados por branch ocupavam a cota do
+          # repositório e a `main` perdia o seu ("Gradle User Home cache not
+          # found"), passando a baixar tudo do Maven Central a cada execução —
+          # que respondeu HTTP 429 (Too Many Requests) e derrubou APK e
+          # integração em 19/11 e 23/11. Recomendação do gradle/actions.
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - uses: subosito/flutter-action@v2
         with:
@@ -334,10 +351,16 @@ jobs:
           # O bytecode do app continua Java 17 (compileOptions/jvmTarget).
           java-version: '21'
 
-      - uses: gradle/actions/setup-gradle@v6.4.1
+      - uses: gradle/actions/setup-gradle@v6.5.0
         with:
           gradle-version: wrapper
-          cache-read-only: false
+          # Só a `main` grava o cache do Gradle; branches e PRs apenas leem o
+          # cache da `main`. Os caches gravados por branch ocupavam a cota do
+          # repositório e a `main` perdia o seu ("Gradle User Home cache not
+          # found"), passando a baixar tudo do Maven Central a cada execução —
+          # que respondeu HTTP 429 (Too Many Requests) e derrubou APK e
+          # integração em 19/11 e 23/11. Recomendação do gradle/actions.
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - uses: subosito/flutter-action@v2
         with:

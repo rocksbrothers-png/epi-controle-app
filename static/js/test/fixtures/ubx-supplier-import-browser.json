@@ -6,7 +6,7 @@
     "result": {
      "feedback": "Selecione um arquivo.",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -16,7 +16,7 @@
     "result": {
      "feedback": "Importado: 4 novos, 1 atualizados.",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": [
       {
@@ -51,7 +51,7 @@
     "result": {
      "feedback": "Importado: 4 novos, 1 atualizados.",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": [
       {
@@ -86,7 +86,7 @@
     "result": {
      "feedback": "Arquivo vazio ou sem dados.",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -96,7 +96,7 @@
     "result": {
      "feedback": "Nenhuma linha válida encontrada. Verifique se o arquivo tem coluna \"nome\".",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -106,7 +106,7 @@
     "result": {
      "feedback": "Não foi possível carregar suporte a XLS. Verifique sua conexão.",
      "scripts": 1,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -116,18 +116,7 @@
     "result": {
      "feedback": "Importado: 4 novos, 1 atualizados.",
      "scripts": 2,
-     "xlsxCalls": [
-      [
-       "read",
-       6,
-       "array"
-      ],
-      [
-       "sheet_to_json",
-       "ws1",
-       "{\"defval\":\"\"}"
-      ]
-     ],
+     "xlsxVersion": "0.20.3",
      "xss": 0,
      "uploads": [
       {
@@ -162,18 +151,7 @@
     "result": {
      "feedback": "Importado: 4 novos, 1 atualizados.",
      "scripts": 2,
-     "xlsxCalls": [
-      [
-       "read",
-       7,
-       "array"
-      ],
-      [
-       "sheet_to_json",
-       "ws1",
-       "{\"defval\":\"\"}"
-      ]
-     ],
+     "xlsxVersion": "0.20.3",
      "xss": 0,
      "uploads": [
       {
@@ -208,7 +186,7 @@
     "result": {
      "feedback": "Falha QA no upload.",
      "scripts": 2,
-     "xlsxCalls": null,
+     "xlsxVersion": "0.20.3",
      "xss": 0,
      "uploads": [
       {
@@ -242,8 +220,8 @@
     "label": "troca de idioma (fr-FR) xls sem CDN",
     "result": {
      "feedback": "Impossible de charger la prise en charge XLS. Vérifiez votre connexion.",
-     "scripts": 3,
-     "xlsxCalls": null,
+     "scripts": 1,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -252,8 +230,8 @@
     "label": "troca de idioma (fr-FR) csv",
     "result": {
      "feedback": "Importado: 4 novos, 1 atualizados.",
-     "scripts": 3,
-     "xlsxCalls": null,
+     "scripts": 1,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": [
       {
@@ -292,7 +270,7 @@
     "result": {
      "feedback": "Select a file.",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -302,7 +280,7 @@
     "result": {
      "feedback": "Importado: 4 novos, 1 atualizados.",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": [
       {
@@ -337,7 +315,7 @@
     "result": {
      "feedback": "Importado: 4 novos, 1 atualizados.",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": [
       {
@@ -372,7 +350,7 @@
     "result": {
      "feedback": "File is empty or contains no data.",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -382,7 +360,7 @@
     "result": {
      "feedback": "No valid rows found. Check that the file has a “nome” column.",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -392,7 +370,7 @@
     "result": {
      "feedback": "Unable to load XLS support. Check your connection.",
      "scripts": 1,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -402,18 +380,7 @@
     "result": {
      "feedback": "Importado: 1 novos, 1 atualizados.",
      "scripts": 2,
-     "xlsxCalls": [
-      [
-       "read",
-       6,
-       "array"
-      ],
-      [
-       "sheet_to_json",
-       "ws1",
-       "{\"defval\":\"\"}"
-      ]
-     ],
+     "xlsxVersion": "0.20.3",
      "xss": 0,
      "uploads": [
       {
@@ -433,18 +400,7 @@
     "result": {
      "feedback": "Importado: 1 novos, 1 atualizados.",
      "scripts": 2,
-     "xlsxCalls": [
-      [
-       "read",
-       7,
-       "array"
-      ],
-      [
-       "sheet_to_json",
-       "ws1",
-       "{\"defval\":\"\"}"
-      ]
-     ],
+     "xlsxVersion": "0.20.3",
      "xss": 0,
      "uploads": [
       {
@@ -464,7 +420,7 @@
     "result": {
      "feedback": "Falha QA no upload.",
      "scripts": 2,
-     "xlsxCalls": null,
+     "xlsxVersion": "0.20.3",
      "xss": 0,
      "uploads": [
       {
@@ -498,8 +454,8 @@
     "label": "troca de idioma (fr-FR) xls sem CDN",
     "result": {
      "feedback": "Impossible de charger la prise en charge XLS. Vérifiez votre connexion.",
-     "scripts": 3,
-     "xlsxCalls": null,
+     "scripts": 1,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -508,8 +464,8 @@
     "label": "troca de idioma (fr-FR) csv",
     "result": {
      "feedback": "Importado: 4 novos, 1 atualizados.",
-     "scripts": 3,
-     "xlsxCalls": null,
+     "scripts": 1,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": [
       {
@@ -548,7 +504,7 @@
     "result": {
      "feedback": "Seleccione un archivo.",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -558,7 +514,7 @@
     "result": {
      "feedback": "Importado: 4 novos, 1 atualizados.",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": [
       {
@@ -593,7 +549,7 @@
     "result": {
      "feedback": "Importado: 4 novos, 1 atualizados.",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": [
       {
@@ -628,7 +584,7 @@
     "result": {
      "feedback": "El archivo está vacío o no contiene datos.",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -638,7 +594,7 @@
     "result": {
      "feedback": "No se encontraron filas válidas. Compruebe que el archivo tenga la columna «nome».",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -648,7 +604,7 @@
     "result": {
      "feedback": "No se pudo cargar la compatibilidad con XLS. Compruebe su conexión.",
      "scripts": 1,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -658,18 +614,7 @@
     "result": {
      "feedback": "Importado: 2 novos, 1 atualizados.",
      "scripts": 2,
-     "xlsxCalls": [
-      [
-       "read",
-       6,
-       "array"
-      ],
-      [
-       "sheet_to_json",
-       "ws1",
-       "{\"defval\":\"\"}"
-      ]
-     ],
+     "xlsxVersion": "0.20.3",
      "xss": 0,
      "uploads": [
       {
@@ -694,18 +639,7 @@
     "result": {
      "feedback": "Importado: 2 novos, 1 atualizados.",
      "scripts": 2,
-     "xlsxCalls": [
-      [
-       "read",
-       7,
-       "array"
-      ],
-      [
-       "sheet_to_json",
-       "ws1",
-       "{\"defval\":\"\"}"
-      ]
-     ],
+     "xlsxVersion": "0.20.3",
      "xss": 0,
      "uploads": [
       {
@@ -730,7 +664,7 @@
     "result": {
      "feedback": "Falha QA no upload.",
      "scripts": 2,
-     "xlsxCalls": null,
+     "xlsxVersion": "0.20.3",
      "xss": 0,
      "uploads": [
       {
@@ -764,8 +698,8 @@
     "label": "troca de idioma (fr-FR) xls sem CDN",
     "result": {
      "feedback": "Impossible de charger la prise en charge XLS. Vérifiez votre connexion.",
-     "scripts": 3,
-     "xlsxCalls": null,
+     "scripts": 1,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -774,8 +708,8 @@
     "label": "troca de idioma (fr-FR) csv",
     "result": {
      "feedback": "Importado: 4 novos, 1 atualizados.",
-     "scripts": 3,
-     "xlsxCalls": null,
+     "scripts": 1,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": [
       {
@@ -814,7 +748,7 @@
     "result": {
      "feedback": "Sélectionnez un fichier.",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -824,7 +758,7 @@
     "result": {
      "feedback": "Importado: 4 novos, 1 atualizados.",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": [
       {
@@ -859,7 +793,7 @@
     "result": {
      "feedback": "Importado: 4 novos, 1 atualizados.",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": [
       {
@@ -894,7 +828,7 @@
     "result": {
      "feedback": "Le fichier est vide ou ne contient aucune donnée.",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -904,7 +838,7 @@
     "result": {
      "feedback": "Aucune ligne valide trouvée. Vérifiez que le fichier contient la colonne « nome ».",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -914,7 +848,7 @@
     "result": {
      "feedback": "Impossible de charger la prise en charge XLS. Vérifiez votre connexion.",
      "scripts": 1,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -924,18 +858,7 @@
     "result": {
      "feedback": "Importado: 2 novos, 1 atualizados.",
      "scripts": 2,
-     "xlsxCalls": [
-      [
-       "read",
-       6,
-       "array"
-      ],
-      [
-       "sheet_to_json",
-       "ws1",
-       "{\"defval\":\"\"}"
-      ]
-     ],
+     "xlsxVersion": "0.20.3",
      "xss": 0,
      "uploads": [
       {
@@ -960,18 +883,7 @@
     "result": {
      "feedback": "Importado: 2 novos, 1 atualizados.",
      "scripts": 2,
-     "xlsxCalls": [
-      [
-       "read",
-       7,
-       "array"
-      ],
-      [
-       "sheet_to_json",
-       "ws1",
-       "{\"defval\":\"\"}"
-      ]
-     ],
+     "xlsxVersion": "0.20.3",
      "xss": 0,
      "uploads": [
       {
@@ -996,7 +908,7 @@
     "result": {
      "feedback": "Falha QA no upload.",
      "scripts": 2,
-     "xlsxCalls": null,
+     "xlsxVersion": "0.20.3",
      "xss": 0,
      "uploads": [
       {
@@ -1030,8 +942,8 @@
     "label": "troca de idioma (nb-NO) xls sem CDN",
     "result": {
      "feedback": "Kunne ikke laste XLS-støtte. Kontroller tilkoblingen.",
-     "scripts": 3,
-     "xlsxCalls": null,
+     "scripts": 1,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -1040,8 +952,8 @@
     "label": "troca de idioma (nb-NO) csv",
     "result": {
      "feedback": "Importado: 4 novos, 1 atualizados.",
-     "scripts": 3,
-     "xlsxCalls": null,
+     "scripts": 1,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": [
       {
@@ -1080,7 +992,7 @@
     "result": {
      "feedback": "Velg en fil.",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -1090,7 +1002,7 @@
     "result": {
      "feedback": "Importado: 4 novos, 1 atualizados.",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": [
       {
@@ -1125,7 +1037,7 @@
     "result": {
      "feedback": "Importado: 4 novos, 1 atualizados.",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": [
       {
@@ -1160,7 +1072,7 @@
     "result": {
      "feedback": "Filen er tom eller inneholder ingen data.",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -1170,7 +1082,7 @@
     "result": {
      "feedback": "Ingen gyldige rader funnet. Kontroller at filen har kolonnen «nome».",
      "scripts": 0,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -1180,7 +1092,7 @@
     "result": {
      "feedback": "Kunne ikke laste XLS-støtte. Kontroller tilkoblingen.",
      "scripts": 1,
-     "xlsxCalls": null,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -1190,18 +1102,7 @@
     "result": {
      "feedback": "Importado: 2 novos, 1 atualizados.",
      "scripts": 2,
-     "xlsxCalls": [
-      [
-       "read",
-       6,
-       "array"
-      ],
-      [
-       "sheet_to_json",
-       "ws1",
-       "{\"defval\":\"\"}"
-      ]
-     ],
+     "xlsxVersion": "0.20.3",
      "xss": 0,
      "uploads": [
       {
@@ -1226,18 +1127,7 @@
     "result": {
      "feedback": "Importado: 2 novos, 1 atualizados.",
      "scripts": 2,
-     "xlsxCalls": [
-      [
-       "read",
-       7,
-       "array"
-      ],
-      [
-       "sheet_to_json",
-       "ws1",
-       "{\"defval\":\"\"}"
-      ]
-     ],
+     "xlsxVersion": "0.20.3",
      "xss": 0,
      "uploads": [
       {
@@ -1262,7 +1152,7 @@
     "result": {
      "feedback": "Falha QA no upload.",
      "scripts": 2,
-     "xlsxCalls": null,
+     "xlsxVersion": "0.20.3",
      "xss": 0,
      "uploads": [
       {
@@ -1296,8 +1186,8 @@
     "label": "troca de idioma (fr-FR) xls sem CDN",
     "result": {
      "feedback": "Impossible de charger la prise en charge XLS. Vérifiez votre connexion.",
-     "scripts": 3,
-     "xlsxCalls": null,
+     "scripts": 1,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": []
     }
@@ -1306,8 +1196,8 @@
     "label": "troca de idioma (fr-FR) csv",
     "result": {
      "feedback": "Importado: 4 novos, 1 atualizados.",
-     "scripts": 3,
-     "xlsxCalls": null,
+     "scripts": 1,
+     "xlsxVersion": null,
      "xss": 0,
      "uploads": [
       {

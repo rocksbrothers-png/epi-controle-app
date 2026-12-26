@@ -367,3 +367,12 @@ Detalhes em [`UBX_APPJS_AUDITORIA.md` §28](UBX_APPJS_AUDITORIA.md#28-ubx-fornec
 - Integrada em 2026-11-24 (#1114/#489). A implementação concorrente #1115/#490 foi encerrada sem merge. Blindagem posterior,
   só de testes e guarda: registro `extracted` no baseline e isolamento dinâmico dos módulos (35/35 mutações).
   Detalhes em §28.5 da auditoria.
+
+## SEC-SHEETJS-1: SheetJS oficial na própria origem, com SRI — publicação em rascunho
+
+Detalhes em [`UBX_APPJS_AUDITORIA.md` §29](UBX_APPJS_AUDITORIA.md#29-sec-sheetjs-1-sheetjs-oficial-na-própria-origem-com-sri).
+
+- SheetJS 0.20.3 oficial em `static/vendor/sheetjs/0.20.3/` (arquivo, `LICENSE` Apache-2.0 e `PROVENANCE.md`), conferido
+  byte a byte em três fontes oficiais. Corrige CVE-2023-30533 e CVE-2024-22363 (a URL antiga servia a 0.18.5).
+- Carregador da F1 com mudança mínima: URL local versionada + `integrity`; mesma assinatura e mesma injeção. A URL do
+  jsDelivr saiu da CSP; `immutable` só para `/vendor/<lib>/<X.Y.Z>/`. `app.js`, guarda UBX e baseline inalterados.
