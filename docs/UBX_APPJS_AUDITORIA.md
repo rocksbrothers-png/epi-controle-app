@@ -2054,8 +2054,7 @@ nenhum endpoint, contrato, regra de negócio, permissão, banco, CSP, CDN ou tra
 
 ### 28.3 Pendências registradas (fora desta fatia)
 
-- **CDN/SRI do SheetJS:** URL sem versão fixada nem SRI (`core/csp.py:34` libera exatamente esse URL). Proposta:
-  versão fixada + `integrity`, ou servir o arquivo localmente, numa fatia de segurança com revisão da CSP.
+- **CDN/SRI do SheetJS:** resolvido na SEC-SHEETJS-1 (§29).
 - **CSP:** `CSP_MODE` efetivo em produção não verificado nesta fatia.
 - **Traduções:** a mensagem de sucesso `Importado: N novos, M atualizados.` é português fixo no `app.js`; os 7 valores
   em inglês da §27.4 seguem pendentes. Fatia de I18N.
@@ -2067,3 +2066,79 @@ Aplicada de forma independente a partir da `main` do SaaS. A cópia literal (`fi
 foi gerada do `app.js` deste repositório e a referência do Chromium gravada da `main` deste repositório; ambas saíram
 byte a byte iguais às do Corporate. `app.js`, módulos, testes, guarda, baseline e roteiro do Chromium são idênticos aos
 do Corporate; `index.html` (só `asset_version` difere) e dígitos F4/F5B foram gerados aqui.
+
+### 28.5 Integração, reconciliação e blindagem (2026-11-29)
+
+- Integrada em 2026-11-24: Corporate #1114 (`ac403d58`, merge `229608e4`) e SaaS #489 (`62052be`, merge `52f042b`). CI pós-merge
+  verde nas duas `main`.
+- Uma implementação concorrente da mesma fatia (Corporate #1115 / SaaS #490) foi encerrada sem merge: publicava a global nova
+  `_loadSheetJS`, mudava a assinatura de `_parseSuppliersRows` e antecipava o `tr('signature.name')`. Passava, porém, na
+  referência Chromium desta fatia nos 5 idiomas. Duas melhorias dela foram aproveitadas aqui, sem mudar código de produção:
+  - **Registro `extracted`** em `app-js-baseline.json` para `_parseSuppliersRows` e `_loadSheetJS`. A guarda passa a barrar a
+    redeclaração no `app.js`, a ausência da função no módulo e a carga do módulo depois do `/app.js`. Teste de sabotagem em
+    `tests/test_app_js_ubx_boundary.py`, que reprova sem o registro.
+  - **Isolamento dinâmico** (`supplier-import-runtime.js`): os dois módulos rodam num contexto em que 17 globais da página
+    (`document`, `window`, `self`, `tr`, `trEpi`, `state`, `api`, `fetch`, `XLSX`, `EpiI18n`, storage, estado do app…) lançam
+    erro ao serem lidas. Cobre a lacuna da guarda estática: `integrations/` não proíbe `window`, e no harness de caracterização
+    `window` é o próprio contexto. Três mutações novas, que antes sobreviviam (atalho e `onload` lendo `window.XLSX`/`globalThis.XLSX`
+    e rótulo lido do tradutor global), passam a ser detectadas: 35/35.
+    A URL do script esperada no isolamento é lida do carregador em disco (literal em `s.src` ou a constante atribuída a ele),
+    sem fixar a origem: a troca do CDN pela cópia vendorizada (SEC-SHEETJS-1) não reabre este teste.
+    Com a SEC-SHEETJS-1 (§29) na `main`, o conjunto de mutações soma 41/41.
+- Validação do PostgreSQL feita localmente para esta fatia, num cluster efêmero e isolado, com dados sintéticos e schema criado
+  por `core.bootstrap.init_db`. `tests_postgres/` deu 703/703 nos dois repositórios. Os 803/807 testes de `tests/` que o CI pula
+  por falta de banco foram executados: 759/763 aprovados mais 44/44 de portal docs (com `python-docx`/`xlwt` do CI). O ESLint
+  deu 4/4. Os resultados são idênticos aos da `main` anterior, sem nenhuma falha exclusiva da F1.
+
+## 29. SEC-SHEETJS-1: SheetJS oficial na própria origem, com SRI
+
+### 29.1 O que muda
+
+| Antes | Depois |
+|---|---|
+| `s.src = 'https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js'` (sem versão, sem SRI; 0.18.5 na prática) | `s.src = '/vendor/sheetjs/0.20.3/xlsx.full.min.js'` + `s.integrity = 'sha384-EnyY0/GS…yzdT'` |
+| `core/csp.py` libera a URL do jsDelivr em `script-src` | Removida (sem consumidores); o arquivo local é coberto por `'self'` |
+| `.js` fora de `/app/` sempre `no-store` | `public, max-age=31536000, immutable` só para `/vendor/<lib>/<X.Y.Z>/<arquivo>` **com resposta 2xx**; erro (ex.: 404 de versão não publicada) sai `no-store` |
+
+- Artefato: SHA-256 `cc015130aa8521e7f088f88898eba949ccdcbfb38df0bd129b44b7273c3a6f41`, SRI
+  `sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT`, 951.904 bytes — idêntico no CDN oficial, no
+  pacote do CDN e na tag `v0.20.3` do git oficial. `.gitattributes`: `static/vendor/**/*.js` e `LICENSE` sem
+  normalização de bytes.
+- `crossorigin` não se aplica (mesma origem). A assinatura `_loadSheetJS({ win, doc, errorMessage })`, a injeção pelo
+  `app.js` e o namespace congelado não mudam; `app.js` e `run-tests.js` não mudam (dígitos F4/F5B iguais).
+
+### 29.2 Provas
+
+- `tests/test_sheetjs_vendor.py`: hashes, tamanho, versão embutida, licença, `PROVENANCE.md`, versão única,
+  conteúdo da pasta travado, URL/SRI do carregador = arquivo, CSP sem origem de terceiros para o SheetJS, atributos do git.
+- `tests/test_http_cache_policy.py`: `immutable` para a URL versionada; sem versão X.Y.Z, subpasta ou `..` não casa; erro
+  sob URL versionada nunca é imutável. `tests/test_sheetjs_vendor.py` confere os cabeçalhos pelo servidor real
+  (`app.EpiHandler`): arquivo versionado 200 + `immutable` + bytes verificados; 404 versionado, caminho sem versão,
+  travessia, HTML, JS do legado e API sem `immutable`.
+- Caracterização (`supplier-import-runtime.js`): a única diferença aceita contra a cópia literal é a declarada
+  (URL do CDN → URL local; `integrity` `''` → SRI), com URL e SRI derivadas do próprio arquivo vendorizado e contagem
+  exata das trocas. Mutações: 38/38 (7 novas de URL/versão/integridade).
+- Chromium (`ubx_supplier_import.py`): sem stub — o arquivo real servido e verificado pela SRI; XLS (BIFF8) e XLSX
+  reais em `scripts/browser/fixtures/supplier-import/`. Referência regravada da `main` com os mesmos bytes oficiais na
+  URL antiga: idêntica à referência anterior (stub) em todos os passos, exceto a contagem de `<script>` nos 2 passos
+  após a recarga de página introduzida antes da falha de carga (ver 29.3). Cenário `sri-negativo`: 1 byte adulterado
+  → script não executa, mensagem traduzida de falha, nenhum upload; controle íntegro importa. Contraprova: sem o
+  atributo `integrity`, o cenário reprova (o arquivo adulterado executa e importa).
+- `security_csp_v1.py`: SheetJS real da própria origem sob a CSP aplicada (versão, URL e `integrity` conferidos);
+  bibliotecas externas sob demanda passam de 3 para 2.
+
+### 29.3 Ajustes de harness (sem afrouxar asserções)
+
+- O SheetJS real declara `var XLSX` (não configurável): "descarregar" passou de `delete window.XLSX` para
+  `window.XLSX = undefined`.
+- No mesmo documento o Chromium reaproveita o script já obtido para outro `<script>` com a mesma URL; o passo de falha
+  de carga após troca de idioma agora começa num documento novo, e o cache HTTP do navegador do teste é desligado (CDP),
+  igual na gravação e na comparação.
+- `tests/test_i18n_backend_errors_coverage.py` (varredura de comparações com texto de erro do backend em
+  `static/**/*.js`) pula **só** o artefato `static/vendor/sheetjs/<versão>/xlsx.full.min.js`: o SheetJS minificado
+  compara as próprias mensagens internas (`'onstruct'`, `'SYLK bad record ID'`), não texto do backend. Qualquer outro
+  `.js` — inclusive em `static/vendor/` — continua varrido, e `tests/test_sheetjs_vendor.py` exige que `static/vendor/`
+  contenha só os 3 arquivos do artefato fixado por hash. Contraprova: um `.js` próprio com comparação textual posto em
+  `static/vendor/outra-lib/` ou em `static/vendor/sheetjs/0.20.3/` reprova nos dois testes.
+- `test_recovery_sem_enumeracao` (medição de tempo, instabilidade já conhecida e sem relação com esta fatia) pode
+  oscilar sob `pytest -n 4`; passa isolado.

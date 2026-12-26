@@ -12,6 +12,13 @@
 // extração não existe). Cada entrada roda nas duas e o resultado (valor, exceção, scripts
 // injetados, mensagens) tem de ser idêntico nos cinco idiomas, com catálogos vazios, idioma
 // não suportado e sem o motor de idioma.
+//
+// SEC-SHEETJS-1: a única diferença DECLARADA entre a cópia literal e o carregador atual é a
+// origem do script: a URL do CDN sem versão vira a URL local versionada e o <script> passa a
+// levar a integridade SHA-384 do arquivo. Ambas são derivadas aqui do próprio arquivo em
+// static/vendor/sheetjs/<versão>/ (não do carregador), então trocar URL, versão ou hash no
+// carregador sem o arquivo acompanhar é divergência.
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -25,6 +32,27 @@ const FIXTURE = 'js/test/fixtures/app-before-ubx-suppliers-f1.js.txt';
 const RULES = 'js/modules/purchases/business/supplier-import-rules.js';
 const LOADER = 'js/modules/purchases/integrations/supplier-import-loader.js';
 const VARIANTS = [...LOCALES, 'xx-XX', 'vazio', null];
+const LEGACY_SHEETJS_URL = 'https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js';
+
+// URL e SRI esperadas, a partir do arquivo de terceiros versionado (uma única versão).
+function vendoredSheetJS() {
+  const dir = path.join(STATIC, 'vendor', 'sheetjs');
+  const versions = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+  if (versions.length !== 1) { throw new Error('esperada uma única versão vendorizada do SheetJS: ' + versions.join(', ')); }
+  const rel = `vendor/sheetjs/${versions[0]}/xlsx.full.min.js`;
+  const sri = 'sha384-' + crypto.createHash('sha384').update(fs.readFileSync(path.join(STATIC, rel))).digest('base64');
+  return { url: '/' + rel, sri };
+}
+
+// Aplica à observação "antes" só a troca declarada: URL do CDN -> URL local e, no <script> criado
+// com essa URL, integridade '' (padrão do elemento) -> SRI do arquivo. Conta quantas trocou.
+function declared(value, expected, counter) {
+  if (value === LEGACY_SHEETJS_URL) { counter.url += 1; return expected.url; }
+  if (!Array.isArray(value)) { return value; }
+  const out = value.map((v) => declared(v, expected, counter));
+  if (out[0] === 'script' && out[1] === expected.url && out[2] === '') { counter.sri += 1; out[2] = expected.sri; }
+  return out;
+}
 
 function balanced(source, start) {
   let depth = 0;
@@ -58,7 +86,7 @@ function buildContext(lang, impl, mutation) {
   ctx.window = ctx;
   ctx.document = {
     head: { appendChild(node) { env.appended.push(node); return node; } },
-    createElement(tag) { env.created += 1; return { tag, src: '', onload: null, onerror: null }; }
+    createElement(tag) { env.created += 1; return { tag, src: '', integrity: '', onload: null, onerror: null }; }
   };
   vm.createContext(ctx);
   if (lang !== null) {
@@ -179,14 +207,14 @@ async function observeLoader(lang, impl, mutation) {
     const p = api._loadSheetJS();
     const node = env.appended[0];
     ctx.XLSX = MARK; const fired = fire(node, 'onload');
-    out.push(['falsy', String(falsy), fired, await settleAsync(p), env.appended.map((n) => [n.tag, n.src])]);
+    out.push(['falsy', String(falsy), fired, await settleAsync(p), env.appended.map((n) => [n.tag, n.src, n.integrity])]);
   }
   // 3. Carga com sucesso: script injetado com a URL, resolve com window.XLSX.
   {
     const { ctx, env, api } = buildContext(lang, impl, mutation);
     const p = api._loadSheetJS();
     const node = env.appended[0];
-    out.push(['before-load', env.created, env.appended.map((n) => [n.tag, n.src, typeof n.onload, typeof n.onerror])]);
+    out.push(['before-load', env.created, env.appended.map((n) => [n.tag, n.src, n.integrity, typeof n.onload, typeof n.onerror])]);
     ctx.XLSX = MARK; const fired = fire(node, 'onload');
     out.push(['loaded', fired, await settleAsync(p)]);
   }
@@ -229,9 +257,12 @@ async function observe(lang, impl, mutation) {
 async function compareAll(mutation) {
   const assert = require('assert');
   let observations = 0; let results = 0;
+  const expected = vendoredSheetJS();
+  const counter = { url: 0, sri: 0 };
   const leaves = (v) => (Array.isArray(v) && ['ok', 'threw', 'resolved', 'rejected', 'pending'].includes(v[0]) ? 1 : Array.isArray(v) ? v.reduce((n, x) => n + leaves(x), 0) : 0);
   for (const lang of VARIANTS) {
-    const before = await observe(lang, 'before');
+    const literal = await observe(lang, 'before');
+    const before = { parse: literal.parse, loader: declared(literal.loader, expected, counter) };
     const now = await observe(lang, 'current', mutation);
     for (const part of ['parse', 'loader']) {
       assert.strictEqual(now[part].length, before[part].length, `${lang}/${part}: quantidade`);
@@ -241,6 +272,9 @@ async function compareAll(mutation) {
       }
     }
   }
+  // A troca declarada não pode ser vazia: a cópia literal pede o CDN (5 scripts por variante).
+  assert.strictEqual(counter.url, VARIANTS.length * 5, 'troca de URL declarada fora do esperado');
+  assert.strictEqual(counter.sri, VARIANTS.length * 5, 'troca de integridade declarada fora do esperado');
   return [observations, results];
 }
 
@@ -308,6 +342,91 @@ function contracts(appMutation) {
   assert(pos('/js/modules/purchases/integrations/supplier-import-loader.js') < pos('/app.js?'));
 }
 
+// Isolamento dinâmico: cada módulo roda num contexto em que toda global da página lança
+// erro ao ser lida. A guarda UBX é estática (regex) e a camada integrations só proíbe
+// document.*/innerHTML; um carregador que lesse window.XLSX direto passaria pela guarda e,
+// como no harness window === contexto, também pela comparação. Aqui não passa.
+// mutation = [arquivo, de, para], aplicada só em memória (usado pelas mutações).
+const PAGE_GLOBALS = ['document', 'window', 'self', 'tr', 'trEpi', 'state', 'refs', 'api', 'fetch', 'XLSX',
+  'EpiI18n', 'escapeHtml', 'esc', 'showToast', 'localStorage', 'sessionStorage', '__EPI_APP_STATE__'];
+
+function poisonedContext() {
+  const reads = [];
+  const ctx = { Object, String, Array, Promise, Error, TypeError, JSON, Number, Symbol };
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  // Definidos depois do createContext para valer como globais do contexto (antes, a leitura vira
+  // ReferenceError sem passar pelo getter e a origem do acesso se perde).
+  for (const name of PAGE_GLOBALS) {
+    vm.runInContext(`Object.defineProperty(globalThis, ${JSON.stringify(name)}, { configurable: true, get() { globalThis.__poisonedRead__(${JSON.stringify(name)}); } });`, ctx);
+  }
+  ctx.__poisonedRead__ = (name) => { reads.push(name); throw new Error(`acesso proibido a ${name}`); };
+  return { ctx, reads };
+}
+
+async function isolation(mutation) {
+  const assert = require('assert');
+  let rules = read(RULES); let loader = read(LOADER);
+  if (mutation) {
+    const [file, from, to] = mutation;
+    const target = file === 'rules' ? rules : loader;
+    if (!target.includes(from)) { throw new Error('mutação sem alvo: ' + from); }
+    if (file === 'rules') { rules = rules.replace(from, to); } else { loader = loader.replace(from, to); }
+  }
+  const { ctx, reads } = poisonedContext();
+  try {
+    await isolatedScenarios(ctx, rules, loader);
+  } catch (error) {
+    if (reads.length) { assert.fail(`módulos leram globais da página: ${reads.join(', ')} (${error.message})`); }
+    throw error;
+  }
+  assert.deepStrictEqual(reads, [], `módulos leram globais da página: ${reads.join(', ')}`);
+  return PAGE_GLOBALS.length;
+}
+
+async function isolatedScenarios(ctx, rules, loader) {
+  const assert = require('assert');
+  vm.runInContext(rules, ctx);
+  vm.runInContext(loader, ctx);
+  let labelCalls = 0;
+  const parse = ctx.__EPI_SUPPLIER_IMPORT_RULES__._parseSuppliersRows;
+  const parsed = parse([{ nome: 'A', cnpj: '1' }, { Nome: 'Rótulo' }, { nome: '' }, {}], () => { labelCalls += 1; return 'Nome'; });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(parsed)), [{ name: 'A', cnpj: '1', email: '' }, { name: 'Rótulo', cnpj: '', email: '' }],
+    'parser isolado deveria funcionar só com o rótulo injetado');
+  assert.strictEqual(labelCalls, 3, 'rótulo injetado deveria ser consultado só nas linhas sem nome/name/Name');
+  // Carregador: dependências da página só pelos parâmetros.
+  const load = ctx.__EPI_SUPPLIER_IMPORT_LOADER__._loadSheetJS;
+  const lib = { read() {} };
+  assert.strictEqual(await load({ win: { XLSX: lib }, doc: null, errorMessage: () => 'x' }), lib, 'atalho com XLSX injetado');
+  const appended = [];
+  const win = {};
+  const doc = { createElement: (tag) => ({ tag }), head: { appendChild: (n) => appended.push(n) } };
+  const ok = load({ win, doc, errorMessage: () => 'falhou' });
+  win.XLSX = lib; appended[0].onload();
+  assert.strictEqual(await ok, lib, 'onload deveria resolver com o XLSX da janela injetada');
+  const bad = load({ win: {}, doc, errorMessage: () => 'mensagem injetada' });
+  appended[1].onerror();
+  await assert.rejects(bad, { message: 'mensagem injetada' });
+  const url = loaderScriptUrl();
+  assert.deepStrictEqual(appended.map((n) => [n.tag, n.src]), [['script', url], ['script', url]]);
+}
+
+// URL do SheetJS como o carregador real (arquivo em disco, nunca a cópia mutada) a declara:
+// literal em `s.src = '...'` ou constante `const X = '...'` atribuída a `s.src`. O isolamento
+// confere só que a URL vem do módulo, sem fixar qual é (a origem é decisão da SEC-SHEETJS-1).
+function loaderScriptUrl() {
+  const source = read(LOADER);
+  const assigned = source.match(/\bs\.src\s*=\s*([^;]+);/);
+  if (!assigned) { throw new Error('carregador sem atribuição a s.src'); }
+  const expr = assigned[1].trim();
+  const literal = expr.match(/^(['"])([^'"]+)\1$/);
+  if (literal) { return literal[2]; }
+  if (!/^[A-Za-z_$][\w$]*$/.test(expr)) { throw new Error('s.src com expressão não suportada: ' + expr); }
+  const declared = source.match(new RegExp('\\bconst\\s+' + expr + '\\s*=\\s*([\'"])([^\'"]+)\\1\\s*;'));
+  if (!declared) { throw new Error('constante da URL não encontrada: ' + expr); }
+  return declared[2];
+}
+
 module.exports = function register({ testAsync, test }) {
   testAsync('UBX Fornecedores F1: importação idêntica à cópia literal nos 5 idiomas', async () => {
     const [observations, results] = await compareAll();
@@ -315,6 +434,11 @@ module.exports = function register({ testAsync, test }) {
     console.log(`    Fornecedores F1: ${observations} observações, ${results} resultados comparados, zero divergências`);
   });
   test('UBX Fornecedores F1: contratos dos módulos, globais e ordem de carga', () => contracts());
+  testAsync('UBX Fornecedores F1: módulos funcionam isolados das globais da página', async () => {
+    const poisoned = await isolation();
+    console.log(`    Fornecedores F1: isolamento dinâmico com ${poisoned} globais da página envenenadas, zero leituras`);
+  });
 };
 module.exports.compareAll = compareAll;
 module.exports.contracts = contracts;
+module.exports.isolation = isolation;

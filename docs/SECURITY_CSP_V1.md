@@ -27,7 +27,7 @@ Ausentes: `object-src`, `form-action`, `worker-src`, `media-src`. Rotas com pol�
 |---|---|
 | Script inline | 1 bloco: pré-paint do tema (`views/_head.html`) |
 | Handler inline | 1 no HTML (`onsubmit="return false"` do login) e 11 em templates JS: fornecedores autorizados (5) e botão de fornecedor da PO (1) no `app.js`, cotações (5) no `procurement.js` |
-| Script externo | htmx (`unpkg.com`, com SRI); sob demanda: html5-qrcode e ZXing (`unpkg.com`), SheetJS (`cdn.jsdelivr.net`) |
+| Script externo | htmx (`unpkg.com`, com SRI); sob demanda: html5-qrcode e ZXing (`unpkg.com`). O SheetJS é da própria origem desde a SEC-SHEETJS-1 (`/vendor/sheetjs/0.20.3/`, com SRI) |
 | `eval`, `new Function`, `setTimeout` com string, `javascript:` | nenhum |
 | Estilo | folhas próprias, Google Fonts, 467 atributos `style=` no HTML e muitos nos templates |
 | Imagem | logotipos, fotos de EPI e assinaturas em `data:`; QR code de `api.qrserver.com`; `blob:` |
@@ -124,8 +124,9 @@ Ausentes: `object-src`, `form-action`, `worker-src`, `media-src`. Rotas com pol�
 
   O nome `Forn O'Brien "Ltda"` chega íntegro às funções.
 - **Imagens:** logotipo, foto do EPI e assinatura desenhada no modal real e exibida carregam, assim como o QR code.
-- **Bibliotecas:** sem opção, o harness serve um **stub** no URL exato de html5-qrcode, ZXing e SheetJS, o que prova
-  só que a política libera o URL (o SheetJS é pedido pelo caminho real de importação de `.xlsx`).
+- **Bibliotecas:** sem opção, o harness serve um **stub** no URL exato de html5-qrcode e ZXing, o que prova
+  só que a política libera o URL. O SheetJS (SEC-SHEETJS-1) é sempre o arquivo oficial real, da própria origem,
+  pedido pelo caminho real de importação de `.xlsx` e verificado pela SRI; o harness confere versão, URL e `integrity`.
   Com `--libs-dir`, serve o **código real** das bibliotecas, baixado do registro npm nas mesmas versões (as CDNs
   não são acessíveis deste ambiente). O htmx entra junto, e o SRI do `index.html` confere com o pacote. Rodado em
   pt-BR:
@@ -195,8 +196,10 @@ não faz parte do CI.
   - O build do Flutter não pôde ser gerado nem testado aqui (o SDK não está disponível), e este projeto publica o
     Flutter em outra origem. O `index.html` do Flutter tem um script inline que precisa de hash.
   - O SDK do Mercado Pago só pode ser validado com o serviço real.
-- **SheetJS sem versão fixa:** `https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js` (sem versão nem SRI). A CSP
-  libera esse URL exato, mas o conteúdo pode mudar no CDN. Recomendado fixar a versão ou servir localmente.
+- **SheetJS — resolvido na SEC-SHEETJS-1:** antes, `https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js`
+  (sem versão nem SRI; na prática 0.18.5, com CVE-2023-30533 e CVE-2024-22363). Agora o SheetJS 0.20.3 oficial é
+  servido de `static/vendor/sheetjs/0.20.3/` com SRI SHA-384 e cache `immutable` só nessa URL versionada; a URL do
+  jsDelivr saiu de `script-src` (nenhum outro consumidor). Procedência: `static/vendor/sheetjs/0.20.3/PROVENANCE.md`.
 - **Bibliotecas externas em CDN público** (htmx, html5-qrcode, ZXing): liberadas pelo URL exato, e o htmx tem SRI.
   Hospedá-las na própria origem eliminaria a dependência de terceiros.
 - **ZXing com URL inexistente (preexistente, fora do escopo):** o `app.js` carrega

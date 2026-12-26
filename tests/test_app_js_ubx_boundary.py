@@ -87,6 +87,23 @@ def test_sabotagem_novo_endpoint_no_app_js_reprova(sandbox: Path):
     assert "/api/endpoint-novo-no-monolito" in result.stderr
 
 
+@pytest.mark.parametrize(
+    ("codigo", "nome", "modulo"),
+    [
+        ("function _parseSuppliersRows(rows) { return rows; }", "_parseSuppliersRows",
+         "js/modules/purchases/business/supplier-import-rules.js"),
+        ("async function _loadSheetJS() { return null; }", "_loadSheetJS",
+         "js/modules/purchases/integrations/supplier-import-loader.js"),
+    ],
+)
+def test_sabotagem_fornecedores_f1_volta_ao_app_js_reprova(sandbox: Path, codigo: str, nome: str, modulo: str):
+    """UBX Fornecedores F1: as funções extraídas não podem voltar ao monólito."""
+    _append_to_app_js(sandbox, codigo)
+    result = _run(sandbox)
+    assert result.returncode == 1
+    assert f"{nome} foi extraído para static/{modulo}" in result.stderr
+
+
 def test_sabotagem_funcao_extraida_volta_ao_app_js_reprova(sandbox: Path):
     _append_to_app_js(sandbox, "function _parsePurchaseMoney(v) { return Number(v); }")
     result = _run(sandbox)

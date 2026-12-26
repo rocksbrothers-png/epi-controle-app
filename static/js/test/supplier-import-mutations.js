@@ -27,7 +27,14 @@ const mutations = [
   ['rules', 'contact_email removido', " || k('contact_email')", ''],
   ['rules', 'campo email renomeado', 'email: k(', 'contact: k('],
   // Carregador (integrations)
-  ['loader', 'URL do SheetJS', "'https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js'", "'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'"],
+  // SEC-SHEETJS-1: origem e integridade do script (a referência vem do arquivo vendorizado).
+  ['loader', 'URL de outra versão', "'/vendor/sheetjs/0.20.3/xlsx.full.min.js'", "'/vendor/sheetjs/0.20.2/xlsx.full.min.js'"],
+  ['loader', 'URL sem versão', "'/vendor/sheetjs/0.20.3/xlsx.full.min.js'", "'/vendor/sheetjs/xlsx.full.min.js'"],
+  ['loader', 'volta ao CDN sem versão', "'/vendor/sheetjs/0.20.3/xlsx.full.min.js'", "'https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js'"],
+  ['loader', 'sem integrity', '      s.integrity = SHEETJS_INTEGRITY;\n', ''],
+  ['loader', 'hash adulterado', "'sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT'", "'sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JAAAA'"],
+  ['loader', 'algoritmo trocado', "'sha384-", "'sha256-"],
+  ['loader', 'integrity vazia', 's.integrity = SHEETJS_INTEGRITY;', "s.integrity = '';"],
   ['loader', 'sem atalho XLSX já carregado', 'if (win.XLSX) return win.XLSX;', ''],
   ['loader', 'atalho estrito', 'if (win.XLSX) return win.XLSX;', 'if (win.XLSX !== undefined) return win.XLSX;'],
   ['loader', 'onload resolve o elemento', 's.onload = () => resolve(win.XLSX);', 's.onload = () => resolve(s);'],
@@ -36,6 +43,11 @@ const mutations = [
   ['loader', 'mensagem fixa', 'new Error((errorMessage()))', "new Error('Não foi possível carregar suporte a XLS. Verifique sua conexão.')"],
   ['loader', 'script não anexado', 'doc.head.appendChild(s);', ''],
   ['loader', 'carga única por variável', 'async function _loadSheetJS({ win, doc, errorMessage }) {', 'let cached; async function _loadSheetJS({ win, doc, errorMessage }) { if (cached) return cached; cached = 1;'],
+  // Leitura de global da página (só o isolamento dinâmico detecta: a guarda não proíbe window em
+  // integrations e, no harness, window === contexto)
+  ['loader', 'atalho lê window.XLSX', 'if (win.XLSX) return win.XLSX;', 'if (window.XLSX) return window.XLSX;'],
+  ['loader', 'onload lê window.XLSX', 's.onload = () => resolve(win.XLSX);', 's.onload = () => resolve(globalThis.XLSX);'],
+  ['rules', 'rótulo lido do tradutor global', 'k((resolveNameLabel()))', "k((globalThis.tr('signature.name', 'Nome', {})))"],
   // Injeção no app.js
   ['app', 'janela errada', 'win: window,', 'win: globalThis.parent,'],
   ['app', 'documento omitido', '        doc: document,\n', ''],
@@ -53,7 +65,7 @@ const mutations = [
   for (const [file, label, from, to] of mutations) {
     let divergence = false;
     try {
-      if (file === 'app') { runtime.contracts([from, to]); } else { await runtime.compareAll([file, from, to]); }
+      if (file === 'app') { runtime.contracts([from, to]); } else { await runtime.compareAll([file, from, to]); await runtime.isolation([file, from, to]); }
     } catch (error) {
       if (error.message.startsWith('mutação sem alvo:')) { throw error; }
       assert(error instanceof assert.AssertionError, label + ': erro do harness: ' + error.message);
