@@ -25,6 +25,30 @@ const API = {
 
 
 
+// Resolve a capability de checkout SEM expô-la na URL (§9): prefere o
+// sessionStorage (gravado pelo /cadastro, mesma origem/aba) e aceita a query
+// apenas como fallback legado — nesse caso consome o valor e o remove da barra
+// de endereço (histórico/logs) via history.replaceState.
+function resolveCheckoutToken(sp) {
+  const KEY = 'epi_checkout_token';
+  let token = '';
+  try { token = String(sessionStorage.getItem(KEY) || '').trim(); } catch (_e) { token = ''; }
+  const fromUrl = (sp.get('checkout_token') || '').trim();
+  if (fromUrl) {
+    if (!token) token = fromUrl;
+    try { sessionStorage.setItem(KEY, token); } catch (_e) {}
+    try {
+      if (window.history && typeof window.history.replaceState === 'function') {
+        sp.delete('checkout_token');
+        const qs = sp.toString();
+        const path = (window.location && window.location.pathname) || '/pagamento';
+        window.history.replaceState(null, '', path + (qs ? '?' + qs : ''));
+      }
+    } catch (_e) {}
+  }
+  return token;
+}
+
 const params = new URLSearchParams(window.location.search);
 const ctx = {
   plan: (params.get('plan') || '').trim(),
@@ -32,7 +56,9 @@ const ctx = {
   lang: globalThis.EpiI18n.SUPPORTED.find(code => code.toLowerCase() === (params.get('lang') || '').trim().toLowerCase())
     || ({pt:'pt-BR',en:'en-GB',es:'es-ES',fr:'fr-FR',nb:'nb-NO',no:'nb-NO'})[(params.get('lang') || 'pt').trim().toLowerCase().split('-')[0]] || 'pt-BR',
   // Capability emitida no onboarding; identidade e preço permanecem server-side.
-  checkoutToken: (params.get('checkout_token') || '').trim(),
+  // Lida do sessionStorage (não exposta em URL/histórico/logs — §9); a query é
+  // apenas fallback legado e, se usada, é limpa da barra de endereço.
+  checkoutToken: resolveCheckoutToken(params),
 };
 const t = (key, vars) => globalThis.EpiI18n.t('checkout.' + key, vars);
 

@@ -645,3 +645,66 @@ await api.setLang('fr-FR',{persist:false});api.translateDOM(feedback);
 assert.equal(feedback.textContent,unknown.message);assert(!feedback.hasAttribute('data-i18n'));
 assert.equal(writes.length,0);
 ''')
+
+
+def test_checkout_token_is_read_from_session_storage_not_url():
+    run_scenario(r'''
+const path=require('node:path'), staticRoot=path.dirname(process.argv[1]);
+for(const locale of ['pt-BR','en-GB','es-ES','fr-FR','nb-NO']) dictionaries[locale]=JSON.parse(fs.readFileSync(path.join(staticRoot,'i18n',locale+'.json'),'utf8'));
+const fields={};
+const field=id=>fields[id] ||= Object.assign(element(),{value:'audit@example.invalid',innerHTML:'',appendChild(){},addEventListener(){},querySelector(){return field('radio')}});
+doc.getElementById=field;doc.createElement=()=>field('generated');
+const store={epi_checkout_token:'sess-token-123'};
+sandbox.sessionStorage={getItem:k=>Object.prototype.hasOwnProperty.call(store,k)?store[k]:null,setItem:(k,v)=>{store[k]=String(v)},removeItem:k=>{delete store[k]}};
+sandbox.URLSearchParams=URLSearchParams;
+sandbox.location={search:'?plan=individual&lang=pt-BR',pathname:'/pagamento'};
+let source=fs.readFileSync(path.join(staticRoot,'js/pagamento.js'),'utf8').replace('init().catch((e) => showResult(String(e)));','');
+source+=`\n globalThis.probe={seed(){plans.monthly={key:'individual',cycle:'monthly',amount:1234.56,currency:'BRL',max_users:1};options=buildOptions();selectOption('pix')},payload:basePayload,token:()=>ctx.checkoutToken};`;
+vm.runInNewContext(source,sandbox);
+sandbox.probe.seed();
+assert.equal(sandbox.probe.token(),'sess-token-123');
+assert.equal(sandbox.probe.payload().checkout_token,'sess-token-123');
+''')
+
+
+def test_checkout_token_url_fallback_is_consumed_and_stripped():
+    run_scenario(r'''
+const path=require('node:path'), staticRoot=path.dirname(process.argv[1]);
+for(const locale of ['pt-BR','en-GB','es-ES','fr-FR','nb-NO']) dictionaries[locale]=JSON.parse(fs.readFileSync(path.join(staticRoot,'i18n',locale+'.json'),'utf8'));
+const fields={};
+const field=id=>fields[id] ||= Object.assign(element(),{value:'audit@example.invalid',innerHTML:'',appendChild(){},addEventListener(){},querySelector(){return field('radio')}});
+doc.getElementById=field;doc.createElement=()=>field('generated');
+const store={};
+sandbox.sessionStorage={getItem:k=>Object.prototype.hasOwnProperty.call(store,k)?store[k]:null,setItem:(k,v)=>{store[k]=String(v)}};
+sandbox.URLSearchParams=URLSearchParams;
+let replaced=null;
+sandbox.location={search:'?plan=individual&lang=pt-BR&checkout_token=url-token-xyz',pathname:'/pagamento'};
+sandbox.history={replaceState:(s,t,u)=>{replaced=u}};
+let source=fs.readFileSync(path.join(staticRoot,'js/pagamento.js'),'utf8').replace('init().catch((e) => showResult(String(e)));','');
+source+=`\n globalThis.probe={token:()=>ctx.checkoutToken};`;
+vm.runInNewContext(source,sandbox);
+assert.equal(sandbox.probe.token(),'url-token-xyz');
+assert.equal(store.epi_checkout_token,'url-token-xyz');
+assert(replaced!==null);
+assert(!replaced.includes('checkout_token'));
+assert(replaced.includes('plan=individual'));
+''')
+
+
+def test_cadastro_hands_off_token_via_session_storage_not_url():
+    run_scenario(r'''
+const path=require('node:path'), staticRoot=path.dirname(process.argv[1]);
+const store={};
+sandbox.sessionStorage={getItem:k=>Object.prototype.hasOwnProperty.call(store,k)?store[k]:null,setItem:(k,v)=>{store[k]=String(v)}};
+sandbox.URLSearchParams=URLSearchParams;
+let href=null;
+sandbox.location={search:'?plan=start&cycle=monthly&lang=pt',get href(){return href},set href(v){href=v}};
+let source=fs.readFileSync(path.join(staticRoot,'js/cadastro.js'),'utf8').replace(/init\(\);\s*$/,'');
+source+=`\n globalThis.cadProbe={go:(tok)=>goToCheckout(tok)};`;
+vm.runInNewContext(source,sandbox);
+sandbox.cadProbe.go('capability-abc');
+assert.equal(store.epi_checkout_token,'capability-abc');
+assert(href!==null && href.indexOf('/pagamento?')===0);
+assert(!href.includes('checkout_token'));
+assert(href.includes('plan=start'));
+''')
