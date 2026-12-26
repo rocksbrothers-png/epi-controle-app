@@ -46,10 +46,34 @@ era a 0.18.5, vulnerável às duas CVEs.
 
 ## Como atualizar (nunca editar o arquivo no lugar)
 
-1. Baixar a nova versão das três fontes oficiais acima e confirmar que são idênticas byte a byte.
-2. Criar `static/vendor/sheetjs/<nova versão>/` com `xlsx.full.min.js`, `LICENSE` e este `PROVENANCE.md` atualizado.
-3. Atualizar `SHEETJS_URL` e `SHEETJS_INTEGRITY` no carregador.
-4. Remover a pasta da versão anterior no mesmo PR. O teste exige uma única versão.
-5. Rodar a suíte, a caracterização e o Chromium nos cinco idiomas, nos dois produtos (Corporate e SaaS).
+1. **Acesso de rede temporário.** Os hosts `cdn.sheetjs.com` e `git.sheetjs.com` não ficam liberados no ambiente de
+   desenvolvimento nem são usados pelo build, pelos testes ou pelo app. Libere-os só durante a conferência e
+   remova-os ao terminar (feito em 2026-12-26 após a conferência da 0.20.3).
+2. Baixar a nova versão das três fontes oficiais acima e confirmar que são idênticas byte a byte. Conferir também a
+   licença (continua Apache-2.0?) e registrar tag, commit e data.
+3. Criar `static/vendor/sheetjs/<nova versão>/` com `xlsx.full.min.js`, `LICENSE` e este `PROVENANCE.md` atualizado
+   (tamanho, SHA-256, SHA-384/SRI, licença, fontes e data da conferência).
+4. Atualizar `SHEETJS_URL` e `SHEETJS_INTEGRITY` no carregador e as constantes de `tests/test_sheetjs_vendor.py`.
+5. Remover a pasta da versão anterior no mesmo PR. O teste exige uma única versão.
+6. Atualizar o delta declarado de URL/SRI na caracterização (`supplier-import-runtime.js`) e conferir que as
+   mutações continuam todas detectadas.
+7. Rodar a suíte completa, a caracterização, as mutações e o Chromium nos cinco idiomas (CSV/XLS/XLSX, SRI negativo,
+   CSP sem violações), nos dois produtos. O diff deve ser idêntico entre Corporate e SaaS.
+
+## Manutenção periódica (manual, sem automação nova)
+
+A cada trimestre, ou sempre que surgir aviso de segurança sobre o SheetJS:
+
+1. **Avisos e CVEs.** Consultar os avisos do SheetJS (`git.sheetjs.com/sheetjs/sheetjs` e `docs.sheetjs.com`), o
+   GitHub Advisory Database, o OSV e o NVD para a versão fixada. A ausência de avisos conhecidos não prova ausência de
+   vulnerabilidades.
+2. **Novas versões.** Verificar se há versão nova na CDN oficial e ler as notas de versão. Atualizar quando houver
+   correção de segurança. Para mudanças só funcionais, avaliar o custo do ciclo completo de validação.
+3. **Integridade do que está no repositório.** `tests/test_sheetjs_vendor.py` recalcula os hashes a cada CI. Em
+   caso de falha, nunca ajustar a tabela para bater com o arquivo. Investigar a alteração.
+4. **Procedência e licença.** Reconferir as três fontes se a CDN ou o repositório oficial mudarem de endereço ou de
+   licença.
+5. **Regressão e paridade.** Os testes de cache, CSP, i18n e a caracterização rodam em todo PR. Qualquer atualização
+   segue o procedimento acima, em PRs separados e com o diff idêntico nos dois produtos.
 
 Como a URL é versionada, o cache `immutable` nunca serve conteúdo antigo para a URL nova.
