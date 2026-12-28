@@ -1,7 +1,7 @@
 psycopg2-binary>=2.9.13,<3
 gunicorn>=27.0.1,<28
 python-dotenv>=1.2.4,<2
-bcrypt>=5.0,<6
+bcrypt>=5.1.0,<6
 cryptography>=50.0.2,<51
 numpy>=2.4.6,<2.5
 opencv-python-headless>=5.1.0.95,<6
